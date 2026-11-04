@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Attendance - Lecturer</title>
+<style>
+  :root { --bg: #f6f7f9; --card: #fff; --ink: #1d2330; --muted: #6b7280; --accent: #2563eb; --ok: #16a34a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, sans-serif; background: var(--bg); color: var(--ink); }
+  main { max-width: 1000px; margin: 0 auto; padding: 24px 16px; display: grid; gap: 16px; grid-template-columns: 1fr 1fr; }
+  @media (max-width: 760px) { main { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border-radius: 12px; padding: 20px; box-shadow: 0 1px 3px rgb(0 0 0 / .08); }
+  h1 { grid-column: 1 / -1; margin: 0; font-size: 1.4rem; }
+  h2 { margin: 0 0 12px; font-size: 1rem; color: var(--muted); font-weight: 600; }
+  button { font: inherit; padding: 10px 18px; border-radius: 8px; border: 0; background: var(--accent); color: #fff; cursor: pointer; }
+  button.stop { background: #dc2626; }
+  .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+  .status { font-weight: 600; }
+  .status.on { color: var(--ok); }
+  .code { font: 700 2.4rem ui-monospace, monospace; letter-spacing: .2em; }
+  .bar { height: 6px; background: #e5e7eb; border-radius: 3px; overflow: hidden; margin-top: 8px; }
+  .bar > div { height: 100%; background: var(--accent); transition: width 1s linear; }
+  #qr svg { width: 180px; height: 180px; }
+  .url { font: 600 1.05rem ui-monospace, monospace; word-break: break-all; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 6px 4px; border-bottom: 1px solid #eee; }
+  .muted { color: var(--muted); font-size: .9rem; }
+  .wide { grid-column: 1 / -1; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Ultrasonic attendance - lecturer</h1>
+
+  <section class="card">
+    <h2>Broadcast</h2>
+    <div class="row">
+      <button id="toggle">Start broadcast</button>
+      <span id="status" class="status">Stopped</span>
+    </div>
+    <div class="row">
+      <label>Band
+        <select id="band">
+          <option value="ultrasonic">Ultrasonic 18-19.5 kHz</option>
+          <option value="near-ultrasonic">Near-ultrasonic 16-17.5 kHz</option>
+          <option value="audible">Audible 1.5-3 kHz (debug)</option>
+        </select>
+      </label>
+      <label>Volume <input id="volume" type="range" min="0.05" max="1" step="0.05" value="0.8"></label>
+    </div>
+    <p class="muted">Turn the PC volume up. Laptop speakers often roll off above 18 kHz; if phones can't hear it, try near-ultrasonic.</p>
+    <details>
+      <summary class="muted">Current code (debug)</summary>
+      <div class="code" id="code">------</div>
+      <div class="bar"><div id="remaining"></div></div>
+    </details>
+  </section>
+
+  <section class="card">
+    <h2>Students open</h2>
+    <div id="qr"></div>
+    <div class="url" id="url"></div>
+    <p class="muted">Accept the certificate warning (Advanced, then Proceed).</p>
+  </section>
+
+  <section class="card wide">
+    <h2>Attendance (<span id="count">0</span>)</h2>
+    <div class="row" style="margin: 0 0 12px"><a id="csv" href="#">Download CSV</a></div>
+    <table>
+      <thead><tr><th>#</th><th>Student ID</th><th>Name</th><th>Time</th><th>Signal (dB)</th><th>Took (s)</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </section>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script src="/modem.js"></script>
+<script>
+  const key = new URLSearchParams(location.search).get("key") || "";
+  const $ = (id) => document.getElementById(id);
+  const cfg = { base: 18000, spacing: 150 };
+  let current = null;
+  let tx = null;
+
+  $("csv").href = `/attendance.csv?key=${encodeURIComponent(key)}`;
+
+  async function loadConfig() {
+    const c = await (await fetch("/api/config")).json();
+    Object.assign(cfg, { base: c.base, spacing: c.spacing });
+    $("band").value = c.band;
+    $("url").textContent = c.studentUrl;
+    if (window.qrcode) {
+      const qr = qrcode(0, "M");
+      qr.addData(c.studentUrl);
+      qr.make();
+      $("qr").innerHTML = qr.createSvgTag({ scalable: true, margin: 2 });
+    }
+  }
+
+  async function pollCode() {
+    const res = await fetch(`/api/code?key=${encodeURIComponent(key)}`);
+    if (res.status === 403) {
+      $("status").textContent = "Wrong lecturer key - use the URL printed by the server";
+      return;
+    }
+    const c = await res.json();
+    current = c.code;
+    $("code").textContent = c.code;
+    $("remaining").style.width = `${(c.remaining / c.step) * 100}%`;
+  }
+
+  async function pollAttendance() {
+    const res = await fetch(`/api/attendance?key=${encodeURIComponent(key)}`);
+    if (!res.ok) return;
+    const list = await res.json();
+    $("count").textContent = list.length;
+    $("rows").innerHTML = list.map((s, i) =>
+      `<tr><td>${i + 1}</td><td>${esc(s.studentId)}</td><td>${esc(s.name)}</td><td>${s.time}</td><td>${esc(s.signalDb ?? "-")}</td><td>${esc(s.listenSeconds ?? "-")}</td></tr>`).join("");
+  }
+
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+  $("toggle").onclick = async () => {
+    if (tx) {
+      tx.stop();
+      tx = null;
+      $("toggle").textContent = "Start broadcast";
+      $("toggle").classList.remove("stop");
+      $("status").textContent = "Stopped";
+      $("status").classList.remove("on");
+      return;
+    }
+    tx = new Modem.Transmitter(cfg, () => current);
+    tx.volume = Number($("volume").value);
+    await tx.start();
+    $("toggle").textContent = "Stop broadcast";
+    $("toggle").classList.add("stop");
+    $("status").textContent = "Broadcasting";
+    $("status").classList.add("on");
+  };
+
+  $("volume").oninput = () => { if (tx) tx.volume = Number($("volume").value); };
+
+  $("band").onchange = async () => {
+    const res = await fetch(`/api/config?key=${encodeURIComponent(key)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ band: $("band").value }),
+    });
+    const c = await res.json();
+    Object.assign(cfg, { base: c.base, spacing: c.spacing });
+  };
+
+  loadConfig();
+  pollCode();
+  pollAttendance();
+  setInterval(pollCode, 1000);
+  setInterval(pollAttendance, 2000);
+</script>
+</body>
+</html>

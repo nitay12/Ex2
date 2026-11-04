@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Attendance</title>
+<style>
+  :root { --bg: #f6f7f9; --card: #fff; --ink: #1d2330; --muted: #6b7280; --accent: #2563eb; --ok: #16a34a; --err: #dc2626; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, sans-serif; background: var(--bg); color: var(--ink); }
+  main { max-width: 480px; margin: 0 auto; padding: 24px 16px; display: grid; gap: 16px; }
+  .card { background: var(--card); border-radius: 12px; padding: 20px; box-shadow: 0 1px 3px rgb(0 0 0 / .08); }
+  h1 { margin: 0; font-size: 1.4rem; }
+  label { display: block; font-size: .9rem; color: var(--muted); margin-bottom: 12px; }
+  input { display: block; width: 100%; font: inherit; padding: 10px; margin-top: 4px; border: 1px solid #d1d5db; border-radius: 8px; }
+  #here { width: 100%; font: 700 1.3rem system-ui; padding: 22px; border-radius: 14px; border: 0; background: var(--accent); color: #fff; }
+  #here:disabled { opacity: .6; }
+  #msg { margin-top: 14px; font-weight: 600; min-height: 1.4em; text-align: center; }
+  #msg.ok { color: var(--ok); font-size: 1.3rem; }
+  #msg.err { color: var(--err); }
+  canvas { width: 100%; height: 120px; background: #111827; border-radius: 8px; }
+  #log { font: .8rem ui-monospace, monospace; color: var(--muted); max-height: 120px; overflow: auto; white-space: pre-wrap; }
+  summary { color: var(--muted); cursor: pointer; }
+  #test { width: 100%; font: inherit; padding: 10px; margin-top: 12px; border-radius: 8px; border: 1px solid #d1d5db; background: #fff; color: var(--ink); }
+  #meter { margin-top: 14px; }
+  #meter[hidden] { display: none; }
+  .meter-head { display: flex; justify-content: space-between; font-weight: 600; }
+  .meter-bar { height: 10px; background: #e5e7eb; border-radius: 5px; overflow: hidden; margin: 6px 0; }
+  .meter-bar > div { height: 100%; width: 0; background: var(--err); }
+  #rounds { font-size: .9rem; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Class attendance</h1>
+
+  <section class="card">
+    <label>Student ID <input id="sid" inputmode="numeric" autocomplete="off"></label>
+    <label>Full name <input id="name" autocomplete="name"></label>
+    <button id="here">I'm here</button>
+    <button id="test">Test signal (no check-in)</button>
+    <div id="msg"></div>
+    <div id="meter" hidden>
+      <div class="meter-head"><span id="quality">-</span><span id="snr">-</span></div>
+      <div class="meter-bar"><div id="fill"></div></div>
+      <div id="rounds"></div>
+    </div>
+  </section>
+
+  <details class="card">
+    <summary>Signal debug</summary>
+    <canvas id="viz" width="440" height="120"></canvas>
+    <div id="log"></div>
+  </details>
+</main>
+
+<script src="/modem.js"></script>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const LISTEN_MS = 30000;
+  const SIGNAL_WINDOW_MS = Modem.FRAME_SECONDS * 1000 + 200; // always spans one full round
+  const METER_MAX_DB = 50;
+  let rx = null;
+  let timeout = null;
+  let busy = false;
+  let testing = false;
+  let startedAt = 0;
+  let readings = [];
+  let signal = 0;
+  let lastRender = 0;
+  let decoded = 0;
+
+  try {
+    $("sid").value = localStorage.getItem("sid") || "";
+    $("name").value = localStorage.getItem("name") || "";
+  } catch {}
+
+  function say(text, cls = "") {
+    $("msg").textContent = text;
+    $("msg").className = cls;
+  }
+
+  function log(line) {
+    const el = $("log");
+    el.textContent = (line + "\n" + el.textContent).slice(0, 3000);
+  }
+
+  function stop() {
+    rx?.stop();
+    rx = null;
+    clearTimeout(timeout);
+    testing = false;
+    $("here").disabled = false;
+    $("test").disabled = false;
+    $("test").textContent = "Test signal (no check-in)";
+  }
+
+  // Average tone level above the noise floor over the last round, in dB. Only
+  // counts ticks the decoder accepted as a tone, so random noise spikes read as 0.
+  function updateMeter(d) {
+    const now = performance.now();
+    const snr = Math.max(...d.levels) - d.noise;
+    if (d.smoothed !== null && Number.isFinite(snr)) readings.push({ t: now, snr });
+    while (readings.length && readings[0].t < now - SIGNAL_WINDOW_MS) readings.shift();
+    signal = readings.length ? readings.reduce((sum, r) => sum + r.snr, 0) / readings.length : 0;
+    if (now - lastRender < 150) return;
+    lastRender = now;
+
+    const [label, color] =
+      signal === 0 ? ["No signal", "var(--err)"] :
+      signal < 15 ? ["Too weak", "var(--err)"] :
+      signal < 20 ? ["Borderline", "#f59e0b"] :
+      signal < 30 ? ["Good", "var(--ok)"] : ["Strong", "var(--ok)"];
+    $("quality").textContent = label;
+    $("snr").textContent = `${signal.toFixed(0)} dB above noise`;
+    $("fill").style.width = `${Math.min(100, (signal / METER_MAX_DB) * 100)}%`;
+    $("fill").style.background = color;
+    const elapsed = (now - startedAt) / 1000;
+    const rounds = Math.max(decoded, Math.floor(elapsed / Modem.FRAME_SECONDS));
+    $("rounds").textContent = `Decoded ${decoded} of ${rounds} rounds`;
+  }
+
+  async function listen(onCode) {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      say("Microphone needs HTTPS - open the https:// link.", "err");
+      return false;
+    }
+    $("here").disabled = true;
+    const cfg = await (await fetch("/api/config")).json();
+    log(`band ${cfg.band}: ${cfg.base}-${cfg.base + 10 * cfg.spacing} Hz`);
+
+    readings = [];
+    signal = 0;
+    decoded = 0;
+    rx = new Modem.Receiver(cfg, {
+      onCode: (code) => { decoded++; log(`decoded ${code}`); onCode(code); },
+      onSymbol: (s) => log(`sym ${s === Modem.MARK ? "M" : s}`),
+      onBadFrame: (s) => log(`bad checksum ${s.join("")}`),
+      onTick: (d) => { draw(d); updateMeter(d); },
+    });
+    try {
+      await rx.start();
+      startedAt = performance.now();
+      $("meter").hidden = false;
+      log(`mic sample rate ${rx.ctx.sampleRate} Hz`);
+      return true;
+    } catch (e) {
+      stop();
+      say("Microphone blocked: " + e.message, "err");
+      return false;
+    }
+  }
+
+  async function submit(code) {
+    if (busy) return;
+    busy = true;
+    try {
+      const res = await fetch("/api/checkin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          studentId: $("sid").value.trim(),
+          name: $("name").value.trim(),
+          code,
+          signalDb: signal,
+          listenSeconds: (performance.now() - startedAt) / 1000,
+        }),
+      });
+      const r = await res.json();
+      log(`checkin ${code}: ${r.message}`);
+      if (r.ok) {
+        stop();
+        say("✓ " + r.message, "ok");
+      } else {
+        say(r.message, "err");
+      }
+    } finally {
+      busy = false;
+    }
+  }
+
+  function draw(d) {
+    const c = $("viz");
+    const g = c.getContext("2d");
+    g.clearRect(0, 0, c.width, c.height);
+    const w = c.width / d.levels.length;
+    d.levels.forEach((lvl, k) => {
+      const snr = Math.max(0, Math.min(50, lvl - d.noise));
+      const h = (snr / 50) * (c.height - 16);
+      g.fillStyle = k === d.smoothed ? "#22c55e" : k === Modem.MARK ? "#f59e0b" : "#60a5fa";
+      g.fillRect(k * w + 3, c.height - 14 - h, w - 6, h);
+      g.fillStyle = "#9ca3af";
+      g.font = "10px monospace";
+      g.fillText(k === Modem.MARK ? "M" : k, k * w + w / 2 - 3, c.height - 2);
+    });
+  }
+
+  $("here").onclick = async () => {
+    const sid = $("sid").value.trim();
+    const name = $("name").value.trim();
+    if (!sid || !name) return say("Enter your student ID and name first.", "err");
+    try {
+      localStorage.setItem("sid", sid);
+      localStorage.setItem("name", name);
+    } catch {}
+
+    $("test").disabled = true;
+    say("Listening… hold the phone up, mic uncovered.");
+    if (!await listen(submit)) return;
+    timeout = setTimeout(() => {
+      stop();
+      say("Couldn't hear the code. Move closer to the speakers and try again.", "err");
+    }, LISTEN_MS);
+  };
+
+  $("test").onclick = async () => {
+    if (testing) {
+      stop();
+      return say("Test stopped.");
+    }
+    testing = true;
+    $("test").textContent = "Stop test";
+    say("Testing… walk around and watch the meter.");
+    if (!await listen(() => {})) return;
+  };
+</script>
+</body>
+</html>
