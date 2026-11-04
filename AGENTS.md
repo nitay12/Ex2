@@ -1,5 +1,7 @@
 # Ex2
 
+The assignment's goals, features and deliverables are in `docs/assignment.md`.
+
 ## Agent skills
 
 ### Issue tracker
