@@ -1,6 +1,6 @@
 # Ex2
 
-The assignment's goals, features and deliverables are in `docs/assignment.md`.
+The assignment's goals, features and deliverables are in `docs/assignment.md`. The app's design decisions are in `docs/design.md`.
 
 ## Agent skills
 
