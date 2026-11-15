@@ -1,0 +1,79 @@
+"""Runtime settings, read from environment variables (see README)."""
+from __future__ import annotations
+
+import ipaddress
+import os
+import secrets
+from dataclasses import dataclass, field
+from pathlib import Path
+
+
+def _networks(raw: str) -> list:
+    nets = []
+    for part in (raw or "").split(","):
+        part = part.strip()
+        if part:
+            nets.append(ipaddress.ip_network(part, strict=False))
+    return nets
+
+
+@dataclass
+class Settings:
+    data_dir: Path = Path("data")
+    lecturer_key: str = ""
+    # Public base URL used inside QR codes, e.g. https://nochach.example.com
+    # When empty, the request's own base URL is used.
+    public_base_url: str = ""
+    timezone: str = "Asia/Jerusalem"
+    # Campus Wi-Fi verification: public egress ranges of the campus network.
+    campus_networks: list = field(default_factory=list)
+    # Read the client IP from X-Forwarded-For (set when behind a TLS proxy).
+    trust_proxy: bool = False
+
+    # Domain constants (kept here so they are documented in one place).
+    code_step_s: int = 30            # class code rotation
+    grace_s: float = 5.0             # previous-window code later than this -> flag
+    attendance_window_min: int = 15  # auto close after lesson start
+    late_after_min: int = 10         # check-ins after this are "late"
+    default_duration_min: int = 90   # planned lesson length (for final QR)
+    final_qr_min: int = 5            # QR auto-shown this long before planned end
+    qr_step_s: int = 5               # QR code rotation
+    qr_accept_windows: int = 3       # current + 2 previous QR windows accepted
+    qr_ticket_ttl_s: int = 180       # time to finish first-time setup after scan
+    band_switch_ratio: float = 0.40  # error/flag share that triggers band switch
+    band_switch_min_events: int = 5
+    reaction_window_s: int = 60
+    reaction_highlight: float = 0.15
+    topic_alert_ratio: float = 0.30
+    grouping_interval_s: int = 60
+    max_upload_mb: int = 200
+    max_pdf_mb: int = 20
+
+    @property
+    def db_path(self) -> Path:
+        return self.data_dir / "nochach.sqlite3"
+
+    @property
+    def upload_dir(self) -> Path:
+        return self.data_dir / "uploads"
+
+    @classmethod
+    def from_env(cls) -> "Settings":
+        data_dir = Path(os.environ.get("NOCHACH_DATA_DIR", "data"))
+        key = os.environ.get("NOCHACH_LECTURER_KEY", "")
+        if not key:
+            data_dir.mkdir(parents=True, exist_ok=True)
+            key_file = data_dir / "lecturer_key.txt"
+            if key_file.exists():
+                key = key_file.read_text(encoding="utf-8").strip()
+            else:
+                key = secrets.token_urlsafe(24)
+                key_file.write_text(key, encoding="utf-8")
+        return cls(
+            data_dir=data_dir,
+            lecturer_key=key,
+            public_base_url=os.environ.get("NOCHACH_PUBLIC_URL", "").rstrip("/"),
+            timezone=os.environ.get("NOCHACH_TZ", "Asia/Jerusalem"),
+            campus_networks=_networks(os.environ.get("NOCHACH_CAMPUS_NETWORKS", "")),
+            trust_proxy=os.environ.get("NOCHACH_TRUST_PROXY", "0") in ("1", "true", "yes"),
+        )

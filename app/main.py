@@ -1,0 +1,73 @@
+"""Application factory. ``create_app`` wires settings, storage, clock and
+adapters so tests can inject a fresh database, a fake clock and fake adapters."""
+from __future__ import annotations
+
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+
+from .adapters.llm import LLM, OpenAICompatibleLLM
+from .adapters.transcription import OpenAICompatibleTranscriber, Transcriber
+from .clock import Clock
+from .config import Settings
+from .context import Ctx
+from .db import Database
+from .routes import checkin, export, homework, interact, lessons, projector, report
+
+STATIC = Path(__file__).parent / "static"
+
+PAGES = {
+    "/": "student.html",
+    "/diag": "diag.html",
+    "/lecturer": "lecturer.html",
+    "/lecturer/report": "report.html",
+    "/lecturer/homework": "homework.html",
+    "/projector": "projector.html",
+}
+
+
+def create_app(settings: Settings | None = None, clock: Clock | None = None,
+               llm: LLM | None = None, transcriber: Transcriber | None = None) -> FastAPI:
+    settings = settings or Settings.from_env()
+    settings.data_dir.mkdir(parents=True, exist_ok=True)
+    settings.upload_dir.mkdir(parents=True, exist_ok=True)
+    ctx = Ctx(settings=settings, db=Database(settings.db_path), clock=clock or Clock(),
+              llm=llm or OpenAICompatibleLLM.from_env(),
+              transcriber=transcriber or OpenAICompatibleTranscriber.from_env())
+
+    @asynccontextmanager
+    async def lifespan(_app):
+        yield
+        ctx.db.close()
+
+    app = FastAPI(title="Nochach", docs_url=None, redoc_url=None, lifespan=lifespan)
+    app.state.ctx = ctx
+    for module in (lessons, checkin, interact, report, homework, export, projector):
+        app.include_router(module.router)
+
+    @app.get("/api/health")
+    def health():
+        return {"ok": True, "now": ctx.now()}
+
+    def page(name: str):
+        def handler():
+            return FileResponse(STATIC / name, headers={"Cache-Control": "no-cache"})
+        return handler
+
+    for path, name in PAGES.items():
+        app.add_api_route(path, page(name), methods=["GET"], include_in_schema=False)
+
+    app.mount("/static", StaticFiles(directory=STATIC), name="static")
+
+    @app.middleware("http")
+    async def security_headers(request, call_next):
+        response = await call_next(request)
+        response.headers.setdefault("Referrer-Policy", "no-referrer")  # keeps the lecturer key out of referrers
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("Permissions-Policy", "microphone=(self), camera=()")
+        return response
+
+    return app
