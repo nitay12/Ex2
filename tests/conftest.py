@@ -128,11 +128,12 @@ class Env:
 
     # ----- student helpers
     def checkin(self, n: int, code: str | None = None, device: str | None = None, **extra) -> dict:
+        headers = extra.pop("headers", None) or {}
         body = {"student_id": make_id(10000000 + n), "name": f"סטודנט {n}",
                 "device_id": device or f"device-{n:04d}", "method": "sound",
                 "code": code if code is not None else self.broadcast()["code"], "signal_db": 21.5}
         body.update(extra)
-        r = self.client.post("/api/checkin", json=body, headers=extra.pop("headers", None) or {})
+        r = self.client.post("/api/checkin", json=body, headers=headers)
         assert r.status_code == 200, r.text
         return r.json()
 
