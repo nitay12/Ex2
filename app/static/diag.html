@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>נוכח – אבחון קליטת שמע</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand"><span class="brand-dot"></span><span>נוכח · אבחון קליטה</span></div>
+      <a href="/" class="btn btn-sm">חזרה למסך הסטודנט</a>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="card">
+      <h2>מד עוצמת אות אולטרסוני</h2>
+      <p class="muted small">מסך זה מאזין בזמן אמת לתדרי השידור כדי שתוכל למצוא מיקום שבו הטלפון קולט היטב. המיקרופון אינו מקליט או שומר שמע.</p>
+      <div class="row">
+        <button type="button" id="btn-start" class="btn btn-primary" style="flex:1">התחל מדידה</button>
+        <button type="button" id="btn-stop" class="btn hidden" style="flex:1">עצור</button>
+      </div>
+      <div id="diag-status" class="small muted" style="margin-top:8px"></div>
+    </div>
+
+    <div class="card">
+      <h3>בנד גבוה (ברירת מחדל: 18,000–19,650 Hz)</h3>
+      <div class="between small">
+        <span>SNR (יחס אות לרעש): <strong id="high-snr">—</strong> dB</span>
+        <span class="muted">אות: <span id="high-db">—</span> | רעש רקע: <span id="high-floor">—</span></span>
+      </div>
+      <div class="progress" style="margin:8px 0"><div id="high-bar" style="width:0%"></div></div>
+      <div class="small muted">סמל נוכחי: <strong id="high-sym">—</strong> · ספרות ברצף: <span id="high-digits">0</span>/7</div>
+    </div>
+
+    <div class="card">
+      <h3>בנד נמוך (גיבוי אוטומטי: 16,000–17,650 Hz)</h3>
+      <div class="between small">
+        <span>SNR (יחס אות לרעש): <strong id="low-snr">—</strong> dB</span>
+        <span class="muted">אות: <span id="low-db">—</span> | רעש רקע: <span id="low-floor">—</span></span>
+      </div>
+      <div class="progress" style="margin:8px 0"><div id="low-bar" style="width:0%"></div></div>
+      <div class="small muted">סמל נוכחי: <strong id="low-sym">—</strong> · ספרות ברצף: <span id="low-digits">0</span>/7</div>
+    </div>
+
+    <div class="card">
+      <h3>פריימים תקינים שנקלטו</h3>
+      <div id="hits-log" class="small muted">עדיין לא נקלטו פריימים תקינים.</div>
+    </div>
+  </main>
+
+  <script src="/static/common.js"></script>
+  <script src="/static/modem.js"></script>
+  <script src="/static/diag.js"></script>
+</body>
+</html>

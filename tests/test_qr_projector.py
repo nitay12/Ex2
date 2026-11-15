@@ -25,7 +25,7 @@ def test_projector_requires_key_and_is_idle_by_default(env):
 
 def test_projector_never_shows_attendance_flags_or_questions(env):
     env.start()
-    env.checkin(1, device="same")
+    env.checkin(1, device="same-device-1")
     tok = env.token(2)
     env.client.post("/api/questions", headers=tok, json={"text": "שאלה סודית"})
     text = env.client.get("/api/projector/state", headers=env.lh).text

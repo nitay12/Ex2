@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: nochach
+    runtime: docker
+    plan: starter
+    healthCheckPath: /api/health
+    disk:
+      name: nochach-data
+      mountPath: /data
+      sizeGB: 5
+    envVars:
+      - key: NOCHACH_DATA_DIR
+        value: /data
+      - key: NOCHACH_TRUST_PROXY
+        value: "1"
+      - key: NOCHACH_TZ
+        value: Asia/Jerusalem
+      - key: NOCHACH_LECTURER_KEY
+        generateValue: true
+      - key: NOCHACH_PUBLIC_URL
+        sync: false
+      - key: NOCHACH_CAMPUS_NETWORKS
+        sync: false
+      - key: NOCHACH_LLM_API_KEY
+        sync: false
+      - key: NOCHACH_STT_API_KEY
+        sync: false

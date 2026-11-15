@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>נוכח – כניסת סטודנטים</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand"><span class="brand-dot"></span><span>נוכח</span></div>
+      <div id="student-chip" class="row small"></div>
+    </div>
+  </header>
+
+  <main class="container">
+    <nav class="tabs" aria-label="ניווט ראשי">
+      <button type="button" class="tab-btn active" data-tab="live">שיעור חי</button>
+      <button type="button" class="tab-btn" data-tab="lessons">שיעורים קודמים</button>
+      <button type="button" class="tab-btn" data-tab="homework">מטלות בית</button>
+    </nav>
+
+    <!-- Tab 1: Live Lesson & Check-in -->
+    <section id="tab-live">
+      <div id="qr-banner" class="alert alert-info hidden"></div>
+
+      <!-- Identity setup card -->
+      <div id="setup-card" class="card hidden">
+        <h2>פרטים אישיים (חד־פעמי)</h2>
+        <p class="muted">המערכת שומרת את שמך ותעודת הזהות בטלפון בלבד כדי שלא תצטרך להקליד בכל שיעור.</p>
+        <form id="setup-form">
+          <label for="setup-id">תעודת זהות</label>
+          <input id="setup-id" type="text" inputmode="numeric" maxlength="9" placeholder="9 ספרות (כולל ספרת ביקורת)" required>
+          <div id="setup-id-err" class="small" style="color:var(--danger)"></div>
+
+          <label for="setup-name">שם מלא</label>
+          <input id="setup-name" type="text" maxlength="60" placeholder="לדוגמה: דנה כהן" required>
+
+          <div class="row" style="margin-top:14px">
+            <button type="submit" class="btn btn-primary" style="flex:1">שמור והמשך</button>
+            <button type="button" id="setup-cancel" class="btn hidden">ביטול</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Check-in card (before checked in) -->
+      <div id="checkin-card" class="card hidden">
+        <div class="between" style="margin-bottom:8px">
+          <h2 id="ci-lesson-title" style="margin:0">שיעור פעיל</h2>
+          <span id="ci-band-badge" class="badge"></span>
+        </div>
+        <div class="between muted small" style="margin-bottom:12px">
+          <span>מחובר/ת כ־<strong id="ci-who"></strong></span>
+          <button type="button" id="btn-not-you" class="btn btn-sm">לא את/ה?</button>
+        </div>
+
+        <div id="ci-state-idle">
+          <div class="alert alert-info small">
+            <strong>פרטיות מלאה:</strong> המיקרופון מאזין רק לצליל קוד השיעור ועוצר מיד לאחר הקליטה — האפליקציה לעולם אינה מקליטה או שומרת שמע.
+          </div>
+          <button type="button" id="btn-im-here" class="btn btn-primary btn-giant">אני כאן</button>
+        </div>
+
+        <div id="ci-state-listening" class="hidden" style="text-align:center">
+          <div class="pulse-ring"></div>
+          <h3 style="margin-bottom:4px">מאזין לשידור השיעור...</h3>
+          <p class="muted small">יש להשאיר את המסך דלוק לכמה שניות (<span id="listen-sec">25</span> שנ')</p>
+          <div class="progress" style="margin:10px 0 14px"><div id="listen-bar" style="width:0%"></div></div>
+          <button type="button" id="btn-cancel-listen" class="btn btn-sm">עצור</button>
+        </div>
+
+        <div id="ci-state-mic-blocked" class="hidden">
+          <div class="alert alert-warn">
+            <strong>הגישה למיקרופון חסומה בדפדפן</strong>
+            <ol style="margin:8px 0 0;padding-right:18px" class="small">
+              <li>לחצו על סמל המנעול / הגדרות האתר בשורת הכתובת.</li>
+              <li>שנו את הרשאת ה<strong>מיקרופון</strong> ל־<strong>אפשר (Allow)</strong>.</li>
+              <li>באייפון (Safari): הגדרות ← Safari ← מיקרופון ← אפשר.</li>
+            </ol>
+          </div>
+          <button type="button" id="btn-retry-mic" class="btn btn-primary" style="width:100%">אישרתי, נסה שוב</button>
+        </div>
+
+        <div id="ci-state-couldnt-hear" class="hidden">
+          <div class="alert alert-warn">
+            <strong>לא הצלחתי לשמוע את הקוד</strong>
+            <p class="small" style="margin:6px 0 0">נסו לכוון את הטלפון לכיוון המרצה, או בקשו מהמרצה להציג את קוד ה־QR על המקרן.</p>
+          </div>
+          <div class="row">
+            <button type="button" id="btn-try-again" class="btn btn-primary" style="flex:1">נסה שוב</button>
+            <button type="button" id="btn-ask-qr" class="btn" style="flex:1">בקש מהמרצה QR</button>
+          </div>
+          <div id="qr-hint" class="alert alert-info small hidden" style="margin-top:10px">
+            בקשו מהמרצה לפתוח את קוד ה־QR במקרן, וסרקו אותו באמצעות מצלמת הטלפון הרגילה.
+          </div>
+        </div>
+
+        <div id="ci-state-closed" class="hidden">
+          <div class="alert alert-warn">
+            <strong>חלון הנוכחות נסגר</strong>
+            <p id="ci-closed-msg" class="small" style="margin:6px 0 0">יש לפנות למרצה לפתיחה מחדש או לסריקת QR.</p>
+          </div>
+        </div>
+
+        <div id="ci-state-already" class="hidden">
+          <div class="alert alert-success">
+            <strong>כבר נרשמת לשיעור זה</strong>
+            <div id="ci-already-time" class="small" style="margin-top:4px"></div>
+          </div>
+        </div>
+
+        <div id="ci-state-error" class="hidden">
+          <div id="ci-error-msg" class="alert alert-danger"></div>
+          <button type="button" id="btn-err-retry" class="btn btn-primary" style="width:100%">נסה שוב</button>
+        </div>
+      </div>
+
+      <!-- No live lesson -->
+      <div id="no-lesson-card" class="card hidden" style="text-align:center">
+        <h2>אין שיעור פעיל כרגע</h2>
+        <p class="muted">כשהמרצה יתחיל שיעור, כפתור הרישום יופיע כאן אוטומטית. בינתיים ניתן לעבור לשיעורים קודמים או למטלות בית.</p>
+        <div class="row" style="justify-content:center;margin-top:10px">
+          <button type="button" id="btn-go-lessons" class="btn btn-primary btn-sm">תשובות וסיכומים משיעורים קודמים</button>
+          <button type="button" id="btn-go-homework" class="btn btn-sm">מטלות בית</button>
+        </div>
+      </div>
+
+      <!-- Success + Live participation (when checked in with token) -->
+      <div id="live-panel" class="hidden">
+        <div id="checkin-success-banner" class="alert alert-success hidden">
+          <strong>נוכחותך נרשמה בהצלחה!</strong>
+          <span id="checkin-success-note" class="small"></span>
+        </div>
+
+        <div class="card">
+          <div class="between">
+            <div>
+              <span class="badge badge-success">נוכחות אושרה</span>
+              <h2 id="live-lesson-title" style="margin:6px 0 0"></h2>
+            </div>
+            <span class="badge">טוקן אנונימי פעיל</span>
+          </div>
+        </div>
+
+        <!-- Quick Poll -->
+        <div id="poll-card" class="card hidden">
+          <div class="between">
+            <h3 style="margin:0">סקר מהיר</h3>
+            <span id="poll-round-badge" class="badge badge-primary"></span>
+          </div>
+          <p id="poll-question" style="margin:8px 0;font-weight:600"></p>
+          <div class="poll-choices" id="poll-choices">
+            <button type="button" class="choice-btn" data-choice="A">A</button>
+            <button type="button" class="choice-btn" data-choice="B">B</button>
+            <button type="button" class="choice-btn" data-choice="C">C</button>
+            <button type="button" class="choice-btn" data-choice="D">D</button>
+          </div>
+          <div class="small muted" style="margin:6px 0 4px">רמת ביטחון (אופציונלי):</div>
+          <div class="conf-pills" id="conf-pills">
+            <button type="button" class="conf-btn" data-conf="guess">מנחש/ת</button>
+            <button type="button" class="conf-btn" data-conf="fairly">די בטוח/ה</button>
+            <button type="button" class="conf-btn" data-conf="sure">בטוח/ה לגמרי</button>
+          </div>
+          <div id="poll-saved-msg" class="small muted" style="margin-top:8px"></div>
+        </div>
+
+        <!-- Revealed Poll Results -->
+        <div id="revealed-poll-card" class="card hidden">
+          <h3>תוצאות הסקר (נחשפו על ידי המרצה)</h3>
+          <div id="revealed-poll-body"></div>
+        </div>
+
+        <!-- Reactions -->
+        <div class="card">
+          <h3>סימון מהיר למרצה (אנונימי)</h3>
+          <div class="reaction-grid">
+            <button type="button" class="reaction-btn" data-react="confused">לא הבנתי</button>
+            <button type="button" class="reaction-btn" data-react="slower">לאט יותר</button>
+            <button type="button" class="reaction-btn" data-react="example">דוגמה</button>
+          </div>
+          <div id="reaction-ack" class="small muted" style="margin-top:8px;min-height:1.2em"></div>
+        </div>
+
+        <!-- Topics & Topic confusion -->
+        <div id="topics-card" class="card hidden">
+          <h3>נושאי השיעור</h3>
+          <p class="small muted" style="margin-top:0">אם לא הבנת נושא מסוים, סמנ/י כאן — המרצה יקבל התראה כללית אם מעל 30% מהכיתה יסמנו.</p>
+          <div id="student-topics-list"></div>
+        </div>
+
+        <!-- Live Question -->
+        <div class="card">
+          <h3>שאלה אנונימית למרצה</h3>
+          <p class="small muted" style="margin-top:0">השאלה גלויה רק למרצה ונשמרת אנונימית.</p>
+          <form id="question-form">
+            <textarea id="question-text" maxlength="500" placeholder="כתבו שאלה כאן..."></textarea>
+            <button type="submit" class="btn btn-primary" style="margin-top:8px;width:100%">שלח שאלה</button>
+          </form>
+          <div id="question-notice" class="alert alert-info small hidden" style="margin-top:10px"></div>
+          <div id="question-clarification" class="alert alert-success hidden" style="margin-top:8px">
+            <strong>הבהרה מיידית עבורך (אישית, לא נשלחת למרצה):</strong>
+            <div id="question-clarification-text" style="margin-top:4px"></div>
+          </div>
+        </div>
+
+        <!-- Live Comment -->
+        <div class="card">
+          <h3>הערה אנונימית על השיעור</h3>
+          <form id="live-comment-form">
+            <textarea id="live-comment-text" maxlength="1000" placeholder="משוב, קצב, בקשה להמשך..."></textarea>
+            <button type="submit" class="btn" style="margin-top:8px;width:100%">שלח הערה</button>
+          </form>
+          <div id="live-comment-ack" class="small muted" style="margin-top:6px"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 2: Past Lessons (Approved Answers, Focused Summaries, Post-class Comments) -->
+    <section id="tab-lessons" class="hidden">
+      <div class="card">
+        <h2>שיעורים קודמים — תשובות וסיכומים</h2>
+        <label for="past-lesson-select">בחר/י שיעור</label>
+        <select id="past-lesson-select"></select>
+      </div>
+      <div id="past-lesson-detail"></div>
+    </section>
+
+    <!-- Tab 3: Homework -->
+    <section id="tab-homework" class="hidden">
+      <div class="alert alert-info small">
+        <strong>משוב ייעוצי בלבד:</strong> הגשת תרגילים וקבלת משוב בונה ללא ציונים וללא דירוג מול הכיתה.
+      </div>
+      <div id="homework-list"></div>
+    </section>
+
+    <footer class="subtle">
+      <a href="/diag">בדיקת קליטת שמע (אבחון)</a>
+    </footer>
+  </main>
+
+  <script src="/static/common.js"></script>
+  <script src="/static/modem.js"></script>
+  <script src="/static/student.js"></script>
+</body>
+</html>

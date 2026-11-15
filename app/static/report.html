@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>נוכח – דוח שיעור</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand"><span class="brand-dot"></span><span>נוכח · דוח שיעור</span></div>
+      <nav class="nav-links">
+        <a id="nav-live" class="btn btn-sm" href="#">לוח שיעור חי</a>
+        <a id="nav-hw" class="btn btn-sm" href="#">מטלות בית</a>
+        <a id="nav-csv" class="btn btn-sm hidden" href="#">ייצוא CSV</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container-wide">
+    <div id="auth-gate" class="card hidden" style="max-width:460px;margin:24px auto">
+      <h2>נדרש מפתח מרצה</h2>
+      <div class="row">
+        <input id="gate-key-in" type="text" placeholder="מפתח מרצה">
+        <button id="gate-key-btn" type="button" class="btn btn-primary">המשך</button>
+      </div>
+    </div>
+
+    <div id="report-shell" class="hidden">
+      <div class="card">
+        <div class="between">
+          <div>
+            <h1 id="rep-title" style="margin:0">דוח שיעור</h1>
+            <div id="rep-meta" class="small muted"></div>
+          </div>
+          <div class="row">
+            <select id="lesson-picker" style="width:auto;min-width:240px"></select>
+            <span id="rep-status-badge" class="badge"></span>
+          </div>
+        </div>
+        <div id="rep-err" class="alert alert-warn small hidden" style="margin-top:10px"></div>
+      </div>
+
+      <!-- Uploads & Processing -->
+      <div class="grid-2">
+        <div class="card">
+          <h3>העלאת הקלטת שיעור (וידאו / אודיו)</h3>
+          <form id="rec-form">
+            <label for="rec-file">קובץ הקלטה</label>
+            <input id="rec-file" type="file" accept="audio/*,video/*" required>
+            <label for="rec-start">מועד תחילת ההקלטה (להתאמה מדויקת לזמני השיעור)</label>
+            <input id="rec-start" type="datetime-local" required>
+            <button type="submit" class="btn btn-primary" style="margin-top:10px">העלה והרץ תמלול וסיכום</button>
+            <div id="rec-msg" class="small muted" style="margin-top:6px"></div>
+          </form>
+        </div>
+
+        <div class="card">
+          <h3>העלאת שקפי שיעור (PDF אופציונלי)</h3>
+          <form id="slides-form">
+            <label for="slides-file">קובץ מצגת PDF</label>
+            <input id="slides-file" type="file" accept="application/pdf,.pdf" required>
+            <div class="row" style="margin-top:10px">
+              <button type="submit" class="btn btn-primary">העלה שקפים</button>
+              <button type="button" id="btn-reprocess" class="btn">עבד דוח מחדש</button>
+            </div>
+            <div id="slides-msg" class="small muted" style="margin-top:6px"></div>
+          </form>
+        </div>
+      </div>
+
+      <!-- Recording Player -->
+      <div id="player-card" class="card hidden">
+        <div class="between" style="margin-bottom:8px">
+          <h3 style="margin:0">נגן ההקלטה</h3>
+          <span id="player-jump-note" class="small muted">לחצו על כל רגע שיא או נושא כדי לקפוץ ישירות למקום בהקלטה</span>
+        </div>
+        <video id="rec-player" controls style="width:100%;max-height:380px;border-radius:10px;background:#000"></video>
+      </div>
+
+      <!-- Summary & Topics -->
+      <div class="grid-2">
+        <div class="card">
+          <h3>סיכום ההקלטה (AI)</h3>
+          <div id="rep-summary" style="white-space:pre-wrap" class="small"></div>
+        </div>
+
+        <div class="card">
+          <div class="between">
+            <h3 style="margin:0">נושאים וסיכומים ממוקדים</h3>
+            <span id="topics-suggested-badge" class="badge badge-primary hidden">חלוקת נושאים מוצעת ע״י AI</span>
+          </div>
+          <div id="rep-topics" style="margin-top:8px"></div>
+        </div>
+      </div>
+
+      <!-- Reaction Timeline & Peaks -->
+      <div class="card">
+        <h3>ציר זמן תגובות הכיתה ורגעי שיא</h3>
+        <p class="small muted" style="margin-top:0">אחוז הסטודנטים ששלחו תגובה בכל דקה. לחצו על עמודה או על כרטיס שיא לקפיצה להקלטה.</p>
+        <div id="timeline-bars" class="timeline-bars"></div>
+        <div id="peaks-list" class="row" style="margin-top:12px"></div>
+      </div>
+
+      <!-- Questions & Draft Answers -->
+      <div class="card">
+        <h3>שאלות שנשאלו בשיעור וטיוטות תשובה</h3>
+        <div id="rep-questions"></div>
+      </div>
+
+      <!-- Polls & Comments -->
+      <div class="grid-2">
+        <div class="card">
+          <h3>תוצאות סקרים</h3>
+          <div id="rep-polls"></div>
+        </div>
+        <div class="card">
+          <h3>הערות אנונימיות מהסטודנטים</h3>
+          <div id="rep-comments"></div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script src="/static/common.js"></script>
+  <script src="/static/report.js"></script>
+</body>
+</html>

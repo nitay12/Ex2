@@ -203,7 +203,7 @@ def report(lesson_id: int, ctx: Ctx = Depends(require_lecturer)):
     rec0 = lesson["recording_started_at"]
     real = lesson_topics(ctx, lesson_id)
     suggested = ctx.db.all("SELECT * FROM topics WHERE lesson_id=? AND suggested=1 ORDER BY idx", (lesson_id,))
-    use_suggested = bool(suggested) and len(real) == 1 and real[0]["auto"]
+    use_suggested = bool(suggested) and len(real) == 1 and bool(real[0]["auto"])
     display = suggested if use_suggested else real
 
     def topic_view(t: dict) -> dict:

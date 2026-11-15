@@ -21,8 +21,8 @@ def test_live_table_columns(env):
 
 def test_csv_export(env):
     lesson = env.start()
-    env.checkin(1, device="shared")
-    env.checkin(2, device="shared")
+    env.checkin(1, device="shared-device-1")
+    env.checkin(2, device="shared-device-1")
     r = env.client.get(f"/api/lecturer/lessons/{lesson['id']}/attendance.csv", headers=env.lh)
     assert r.status_code == 200 and "text/csv" in r.headers["content-type"]
     text = r.content.decode("utf-8-sig")

@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>נוכח – בדיקת מטלות בית</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand"><span class="brand-dot"></span><span>נוכח · מטלות בית</span></div>
+      <nav class="nav-links">
+        <a id="nav-live" class="btn btn-sm" href="#">לוח שיעור חי</a>
+        <a id="nav-hw" class="btn btn-sm btn-primary" href="#">מטלות בית</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container-wide">
+    <div id="auth-gate" class="card hidden" style="max-width:460px;margin:24px auto">
+      <h2>נדרש מפתח מרצה</h2>
+      <div class="row">
+        <input id="gate-key-in" type="text" placeholder="מפתח מרצה">
+        <button id="gate-key-btn" type="button" class="btn btn-primary">המשך</button>
+      </div>
+    </div>
+
+    <div id="hw-shell" class="hidden">
+      <div class="grid-2">
+        <div class="card">
+          <h2>יצירת תרגיל חדש</h2>
+          <form id="create-ex-form">
+            <label for="ex-title">שם התרגיל</label>
+            <input id="ex-title" type="text" maxlength="200" required placeholder="תרגיל בית 1 – רקורסיה">
+
+            <label for="ex-req">דרישות התרגיל</label>
+            <textarea id="ex-req" placeholder="תיאור הבעיה וההנחיות..."></textarea>
+
+            <label for="ex-criteria">קריטריונים לבדיקה (שורה לכל קריטריון)</label>
+            <textarea id="ex-criteria" required placeholder="תנאי עצירה תקין&#10;ניתוח סיבוכיות&#10;טיפול במקרי קצה"></textarea>
+
+            <label for="ex-deadline">תאריך יעד (דדליין)</label>
+            <input id="ex-deadline" type="datetime-local" required>
+
+            <label for="ex-sol-text">פתרון המרצה (טקסט, אופציונלי)</label>
+            <textarea id="ex-sol-text" placeholder="קוד או פתרון לדוגמה..."></textarea>
+
+            <label for="ex-sol-file">או פתרון כקובץ PDF (אופציונלי)</label>
+            <input id="ex-sol-file" type="file" accept="application/pdf,.pdf">
+
+            <button type="submit" class="btn btn-primary" style="margin-top:12px;width:100%">צור תרגיל</button>
+            <div id="create-ex-msg" class="small" style="margin-top:6px"></div>
+          </form>
+        </div>
+
+        <div class="card">
+          <h2>רשימת תרגילים</h2>
+          <div id="exercises-list" class="muted small">טוען...</div>
+        </div>
+      </div>
+
+      <div id="ex-detail" class="hidden"></div>
+    </div>
+  </main>
+
+  <script src="/static/common.js"></script>
+  <script src="/static/homework.js"></script>
+</body>
+</html>
