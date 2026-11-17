@@ -58,13 +58,13 @@ One process and one SQLite file, with no message broker and no WebSockets (ADR-0
 | `checkin_events` | sound check-in outcomes per band (`ok`, `flagged`, `invalid`, `failed`) for the band switch | device only |
 | `lesson_tokens` | `token`, `lesson_id` – **no identity, no timestamp, `WITHOUT ROWID`** | no |
 | `qr_tickets` | ticket, lesson, expiry, used | no |
-| `polls`, `poll_answers` | rounds linked by `root_id`; answers keyed by (poll, token) | token |
+| `polls`, `poll_answers` | rounds linked by `root_id`, custom `options_json` (A–D labels); answers keyed by (poll, token) | token |
 | `reactions` | keyed by (lesson, token, kind, clock minute) | token |
 | `topic_confusion` | keyed by (topic, token) | token |
 | `questions` | text, topic, answered-in-class, group label, clarification, draft/answer status | **no token stored** |
-| `comments` | text, time | **no token stored** |
-| `exercises` | requirements, criteria, deadline, solution, review status, patterns, released | – |
-| `submissions` | student ID, name, receipt, PDF path, extracted text, review JSON, hidden, edited. Unique per (exercise, student) | **yes** (lecturer only) |
+| `comments` | text, time, optional `client_id` for idempotent offline sync | **no token/ID stored** |
+| `exercises` | requirements, criteria, deadline, solution, review status, `peer_stats_json`, released | – |
+| `submissions` | student ID, name, receipt, file path, `mime_type`, extracted text (PDF/OCR), review JSON (score, rank, peer comparison), hidden, edited. Unique per (exercise, student) | **yes** (lecturer only) |
 
 Student IDs are Israeli ID numbers. The check digit is validated, and IDs of 5–9 digits are zero-padded to 9. Names must be 2–60 characters after collapsing whitespace.
 
@@ -152,17 +152,17 @@ Browsers cannot read the Wi-Fi BSSID or SSID. Instead, the server checks whether
 
 | Feature | Rule |
 |---|---|
-| Quick poll | Choices A–D, optional confidence (`guess`, `fairly`, `sure`). An answer can be changed while the poll is open. Opening a poll (or asking again) closes any open poll. **Ask again** creates round *n+1* with the same `root_id` and question. Results go to students and the projector only after **reveal**. The question text is optional (the lecturer may read it aloud). |
+| Quick poll | Choices A–D with optional custom text labels per option (`options_json`), optional confidence (`guess`, `fairly`, `sure`). An answer can be changed while the poll is open. Opening a poll (or asking again) closes any open poll. **Ask again** creates round *n+1* with the same `root_id`, question, and custom options. Results go to students and the projector only after **reveal**. |
 | Reactions | `confused`, `slower`, `example`. At most one per token per kind per clock minute (extra taps return `counted: false`). The dashboard shows the share of checked-in students in the last **60 s**. `confused` is highlighted when it is > **15%**. |
 | Topic confusion | Once per token per topic, and it can be removed. Only started topics of the live lesson can be marked. **Topic alert** when the share of checked-in students is > **30%**, and `alert_at` stores the first time. |
 | Questions | Live lesson only. The LLM may return a private **clarification** shown only to the asker (15 s timeout; none if it fails). The student is told the question waits for the end of the current topic. The lecturer view groups open questions with the LLM at most every **60 s**, only when ≥ 2 open questions exist and some are ungrouped. If grouping fails, the plain list is shown. The lecturer marks questions answered in class. |
-| Comments | Allowed for a lesson until the **next lesson starts**. Only tokens from that lesson can comment. |
+| Comments | Always remain open across subsequent lessons (`comments_open` returns `True`). Accepted via either `X-Lesson-Token` OR verified checked-in `student_id` for that lesson (stored with optional `client_id`, still with no `student_id` or `token` in `comments`). Offline notes are queued in IndexedDB (`nochach_offline`) and auto-synced by client + Service Worker (`/sw.js`). |
 
 ## 6. Lesson report pipeline (`report.process_report`)
 
 The lecturer ends the lesson, then uploads the recording (audio/video, ≤ 200 MB, with the wall-clock time the recording started) and optionally the slides (PDF, ≤ 20 MB; text extracted with `pypdf`). Processing runs in the background. **Each step is independent.** A failure is recorded and the remaining steps still run:
 
-1. **Transcribe** (STT adapter, Hebrew, timed segments).
+1. **Extract, compress, and transcribe (`media.py`):** In the background, `FFmpegMediaProcessor` (`ffmpeg-python`) strips the video track (`vn`), compresses the audio track into a lightweight mono 16 kHz `32k` MP3, and checks its size: if `<= 25 MB` it sends the single MP3 directly without chunking; **only if `> 25 MB`** it splits the MP3 into chunks, transcribes each via the STT adapter, and unifies text and shifted timestamps.
 2. **Suggest topics**, only if the lesson stayed in a single auto topic.
 3. **Summarise** the transcript.
 4. **Draft answers** for questions not answered in class (stops at the first LLM failure).
@@ -172,14 +172,14 @@ The final status is `done`, or `partial` (with the list of errors) if any step f
 
 The report also includes a per-minute **reaction timeline** (share of checked-in students per kind and overall). **Peaks** are minutes with ≥ 15% overall that are local maxima, with at most 5. Each item is matched to a recording offset so the lecturer can jump to that point. Draft answers can be **approved** (optionally edited), **rejected**, set to **next lesson**, or reopened. Approved answers and **published** focused summaries appear on the student lesson page.
 
-## 7. Homework pipeline (`routes/homework.py`, ADR-0005)
+## 7. Homework pipeline (`routes/homework.py`, amended ADR-0005)
 
-1. The lecturer creates an exercise: requirements, ≥ 1 criterion (one per line), deadline, solution text and/or solution PDF.
-2. Students upload **one PDF per student ID** before the deadline. The first upload returns a **receipt** that the phone keeps. Replacing the submission or viewing the review needs that receipt (a different device cannot overwrite it).
-3. After the deadline, the lecturer starts the **review**, which runs **once** (`running`/`done` cannot be started again). Each submission's text is **anonymised**. The following are replaced with `[הוסר]`: the student ID, the ID without leading zeros, **any 7–9-digit number**, email addresses, the full name, and each name part of ≥ 2 characters (case-insensitive).
-4. Each anonymised submission is reviewed against the requirements, criteria, the **lecturer's solution** and **up to 3 random anonymised peer submissions**. Each criterion gets `met` / `partial` / `missing`, a comment and a suggestion. PDFs with no extractable text (scanned) get a `no_text` result instead.
-5. **Class patterns** per criterion: "X of N submissions did not fully meet this criterion" (X = partial + missing), plus an LLM sentence about the common mistake. If that LLM call fails, the sentence is left empty.
-6. The lecturer can **edit** or **hide** any review and edit the pattern sentences, then **release**. Release requires review status `done` (`failed` = every review failed). Students see only their own released, non-hidden, error-free review and the patterns, always marked **advisory**. There are no grades and no ranking.
+1. The lecturer creates an exercise: requirements, ≥ 1 criterion (one per line), deadline, solution text and/or solution file (PDF or image, extracted with `pypdf` + `PyMuPDF`/`pytesseract` OCR fallback).
+2. Students upload **one PDF or image per student ID** before the deadline; scanned PDFs (< 20 extracted chars) and images run through `pytesseract` OCR (`extract_assignment_text`). The first upload returns a **receipt** required to replace or view the review.
+3. After the deadline, the lecturer starts the **review**, which runs **once** (`running`/`done` cannot be started again). Each submission's text is **anonymised** (`[הוסר]` replaces student ID, unpadded ID, 7–9-digit numbers, emails, full name, and name parts ≥ 2 chars).
+4. Each anonymised submission is reviewed against the requirements, criteria, the **lecturer's solution**, and up to **5 anonymised peer submissions**, generating a numeric **`score`** (`0–100`), per-criterion `met` / `partial` / `missing` feedback, **`peer_comparison_paragraph`**, and **`comparison_table`** comparing the student explicitly against the class average and best solutions.
+5. Aggregate class statistics (`peer_stats`: `class_average`, `highest_score`, `lowest_score`, `total_reviewed`) plus per-submission `rank` and `percentile` are computed cleanly (completely replacing earlier generic `class_patterns`).
+6. The lecturer can **edit** scores/feedback/comparisons or **hide** any submission before clicking **release**, making scores, ranks, reviews, and peer comparisons visible to students.
 
 ## 8. Live updates
 
@@ -196,7 +196,7 @@ At classroom scale (a few hundred phones), polling a single SQLite file in WAL m
 - **Lecturer key** (ADR-0002): every `/api/lecturer/*` and `/api/projector/*` call needs the key in the `?key=` query (the lecturer link) or the `X-Lecturer-Key` header. It is compared in constant time. The HTML pages themselves are public. Their API calls are not.
 - `Referrer-Policy: no-referrer` keeps the key out of `Referer` headers. Other headers: `X-Content-Type-Options: nosniff` and `Permissions-Policy: microphone=(self), camera=()`.
 - Students have no accounts. Participation is gated by the lesson token. Homework results are gated by the receipt.
-- Uploads have size limits. PDFs are checked by their `%PDF` magic bytes. Recording file extensions are cleaned.
+- Uploads have size limits. Assignments are validated via PDF/image magic bytes (`%PDF`, PNG, JPEG, WEBP, BMP, TIFF). Recording file extensions are cleaned.
 
 ## 10. Hosting
 

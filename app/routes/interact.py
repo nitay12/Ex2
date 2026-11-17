@@ -1,13 +1,13 @@
 """Token-gated anonymous participation (polls, reactions, topic confusion,
-questions, comments) and the matching lecturer controls."""
+questions) plus token-or-student-ID offline/post-class comments."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field
 
 from ..adapters.llm import AdapterError
-from ..context import (Ctx, TokenInfo, comments_open, current_topic, get_ctx, get_lesson,
-                       lesson_topics, require_lecturer, require_token)
+from ..context import (Ctx, TokenInfo, current_topic, dumps, get_ctx, get_lesson, lesson_topics,
+                       loads, normalize_student_id, require_lecturer, require_token)
 from ..live import CHOICES, CONFIDENCE, REACTIONS, checked_in_count, poll_rounds
 
 router = APIRouter(prefix="/api")
@@ -15,6 +15,7 @@ router = APIRouter(prefix="/api")
 
 class OpenPoll(BaseModel):
     question: str = Field(default="", max_length=300)
+    options: dict[str, str] = Field(default_factory=dict)
 
 
 class Reveal(BaseModel):
@@ -44,6 +45,8 @@ class Answered(BaseModel):
 
 class CommentIn(BaseModel):
     text: str = Field(min_length=1, max_length=1000)
+    student_id: str | None = Field(default=None, max_length=20)
+    client_id: str | None = Field(default=None, max_length=64)
 
 
 def _live_lesson(ctx: Ctx, lesson_id: int) -> dict:
@@ -51,6 +54,15 @@ def _live_lesson(ctx: Ctx, lesson_id: int) -> dict:
     if lesson["ended_at"] is not None:
         raise HTTPException(409, "lesson ended")
     return lesson
+
+
+def _clean_options(raw: dict[str, str] | None) -> dict[str, str]:
+    out: dict[str, str] = {}
+    for ch in CHOICES:
+        val = " ".join(str((raw or {}).get(ch) or "").split())[:120]
+        if val:
+            out[ch] = val
+    return out
 
 
 # ------------------------------------------------------------------- polls
@@ -62,14 +74,16 @@ def _poll(ctx: Ctx, poll_id: int) -> dict:
     return poll
 
 
-def _create_poll(ctx: Ctx, lesson_id: int, question: str, root_id: int | None, round_: int) -> dict:
+def _create_poll(ctx: Ctx, lesson_id: int, question: str, options: dict[str, str],
+                 root_id: int | None, round_: int) -> dict:
     now = ctx.now()
     topic = current_topic(ctx, lesson_id)
+    opt_json = dumps(_clean_options(options))
     with ctx.db.tx() as c:
         c.execute("UPDATE polls SET closed_at=? WHERE lesson_id=? AND closed_at IS NULL", (now, lesson_id))
-        cur = c.execute("INSERT INTO polls (lesson_id, topic_id, question, root_id, round, opened_at) "
-                        "VALUES (?,?,?,?,?,?)",
-                        (lesson_id, topic["id"] if topic else None, question, root_id, round_, now))
+        cur = c.execute("INSERT INTO polls (lesson_id, topic_id, question, options_json, root_id, round, opened_at) "
+                        "VALUES (?,?,?,?,?,?,?)",
+                        (lesson_id, topic["id"] if topic else None, question, opt_json, root_id, round_, now))
         pid = cur.lastrowid
         if root_id is None:
             c.execute("UPDATE polls SET root_id=? WHERE id=?", (pid, pid))
@@ -84,7 +98,7 @@ def _poll_view(ctx: Ctx, poll: dict) -> dict:
 @router.post("/lecturer/lessons/{lesson_id}/polls")
 def open_poll(lesson_id: int, body: OpenPoll, ctx: Ctx = Depends(require_lecturer)):
     _live_lesson(ctx, lesson_id)
-    return _poll_view(ctx, _create_poll(ctx, lesson_id, body.question.strip(), None, 1))
+    return _poll_view(ctx, _create_poll(ctx, lesson_id, body.question.strip(), body.options, None, 1))
 
 
 @router.post("/lecturer/polls/{poll_id}/again")
@@ -93,7 +107,7 @@ def ask_again(poll_id: int, ctx: Ctx = Depends(require_lecturer)):
     _live_lesson(ctx, first["lesson_id"])
     last_round = ctx.db.scalar("SELECT MAX(round) FROM polls WHERE root_id=?", (first["root_id"],))
     return _poll_view(ctx, _create_poll(ctx, first["lesson_id"], first["question"],
-                                        first["root_id"], last_round + 1))
+                                        loads(first["options_json"], {}), first["root_id"], last_round + 1))
 
 
 @router.post("/lecturer/polls/{poll_id}/close")
@@ -256,17 +270,55 @@ def mark_answered(question_id: int, body: Answered, ctx: Ctx = Depends(require_l
 
 # ---------------------------------------------------------------- comments
 
+def _authorize_comment_sender(
+    ctx: Ctx, lesson_id: int, raw_token: str | None, raw_student_id: str | None,
+) -> None:
+    """Verify the sender attended this lesson via either its anonymous token
+    or their checked-in student_id (never storing identity in comments)."""
+    tok = (raw_token or "").strip()
+    if tok:
+        row = ctx.db.one("SELECT lesson_id FROM lesson_tokens WHERE token=?", (tok,))
+        if row and row["lesson_id"] == lesson_id:
+            return
+        if not raw_student_id:
+            if not row:
+                raise HTTPException(401, "unknown lesson token")
+            raise HTTPException(403, "token is for another lesson")
+
+    if raw_student_id is not None and raw_student_id.strip():
+        sid = normalize_student_id(raw_student_id)
+        if not sid:
+            raise HTTPException(422, "invalid student id")
+        attended = ctx.db.scalar(
+            "SELECT 1 FROM checkins WHERE lesson_id=? AND student_id=?",
+            (lesson_id, sid),
+        )
+        if not attended:
+            raise HTTPException(403, "student did not check in to this lesson")
+        return
+
+    raise HTTPException(401, "check in first or provide checked-in student_id")
+
+
 @router.post("/lessons/{lesson_id}/comments")
-def comment(lesson_id: int, body: CommentIn, tok: TokenInfo = Depends(require_token),
-            ctx: Ctx = Depends(get_ctx)):
-    if tok.lesson_id != lesson_id:
-        raise HTTPException(403, "token is for another lesson")
-    lesson = get_lesson(ctx, lesson_id)
-    if not comments_open(ctx, lesson):
-        raise HTTPException(409, "comments closed")
+def comment(
+    lesson_id: int,
+    body: CommentIn,
+    ctx: Ctx = Depends(get_ctx),
+    x_lesson_token: str | None = Header(default=None),
+):
+    get_lesson(ctx, lesson_id)
+    _authorize_comment_sender(ctx, lesson_id, x_lesson_token, body.student_id)
     text = body.text.strip()
     if not text:
         raise HTTPException(422, "empty comment")
+    cid = (body.client_id or "").strip() or None
+    if cid:
+        cur = ctx.db.execute(
+            "INSERT OR IGNORE INTO comments (lesson_id, text, at, client_id) VALUES (?,?,?,?)",
+            (lesson_id, text, ctx.now(), cid),
+        )
+        return {"saved": True, "deduplicated": cur.rowcount == 0}
     ctx.db.execute("INSERT INTO comments (lesson_id, text, at) VALUES (?,?,?)", (lesson_id, text, ctx.now()))
     return {"saved": True}
 

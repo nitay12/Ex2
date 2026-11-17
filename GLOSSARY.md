@@ -54,7 +54,7 @@ _Avoid_ mixing it up with the `late_code` flag.
 
 **Final QR** – The QR fallback appears by itself in the last 5 min of the lesson's planned duration, so students who came late can check in after the attendance window has closed.
 
-**Lesson token** – An anonymous random token issued to the phone with a successful check-in. All participation (polls, reactions, topic confusion, questions, comments) needs it, but stored participation is never linked to the student's identity. See ADR-0003.
+**Lesson token** – An anonymous random token issued to the phone with a successful check-in. Live participation (polls, reactions, topic confusion, questions) needs it; **comments** accept either the lesson token or a checked-in `student_id` (while stored comments still never contain `student_id` or `token`). See ADR-0003.
 
 ## Live participation
 
@@ -66,7 +66,7 @@ _Avoid_ mixing it up with the `late_code` flag.
 
 **Topic alert** – Raised when more than 30% of checked-in students marked the topic. The first time it happens is stored. Only the lecturer sees the numbers.
 
-**Quick poll** – A multiple-choice question with options A–D, opened by the lecturer. Students may change their answer while it is open. Opening a poll closes any other open poll.
+**Quick poll** – A multiple-choice question with options A–D and optional custom text labels per option, opened by the lecturer and broadcast directly to student phones and the projector. Students may change their answer while it is open. Opening a poll closes any other open poll.
 
 **Round / Ask again** – **Ask again** reopens the same poll as a new **round**, so the results before and after a discussion can be compared.
 
@@ -80,7 +80,7 @@ _Avoid_ mixing it up with the `late_code` flag.
 
 **Question group** – Open questions grouped by theme by the LLM, at most once every 60 s. If grouping fails, the plain list is shown.
 
-**Comment** – Anonymous free-text feedback on a lesson. Comments stay open until the next lesson starts.
+**Comment** – Anonymous free-text feedback on a lesson. Comments stay open permanently across subsequent lessons and can be composed offline via Service Worker + IndexedDB, then auto-synced using the lesson token or a checked-in `student_id`.
 
 ## After the lesson
 
@@ -98,18 +98,15 @@ _Avoid_ mixing it up with the `late_code` flag.
 
 **Criterion** – One review point of an exercise. An exercise needs at least one. Each submission is rated per criterion as `met`, `partial` or `missing`.
 
-**Submission** – A student's PDF for an exercise. There is one per student ID, and it can be replaced until the deadline.
+**Submission** – A student's PDF (textual or scanned) or image upload (`.png`, `.jpg`, `.webp`, `.bmp`, `.tif`) for an exercise, processed with `pypdf` and `pytesseract` OCR when needed. There is one per student ID, and it can be replaced until the deadline.
 
 **Receipt** – A token given to the phone with a first submission. It is needed to replace the submission or to view the review.
 
-**Review** – One LLM pass after the deadline. It compares each anonymised submission with the lecturer's solution and up to 3 random anonymised peer submissions.
+**Review** – One LLM pass after the deadline. It compares each anonymised submission with the lecturer's solution and anonymised peer submissions, producing a numeric **score**, class **rank**, per-criterion feedback, and an explicit **peer comparison** paragraph and table against the class average and best solutions (amending ADR-0005).
 
-**Class pattern** – A per-criterion summary across all reviews: "X of N submissions did not fully meet this criterion", plus one sentence about the common mistake.
+**Peer comparison** – A dedicated paragraph and comparison table (`peer_comparison_paragraph`, `comparison_table`) plus aggregate class statistics (`peer_stats`: average, highest, lowest, count) that replace the earlier generic class-patterns model.
 
-**Release** – The lecturer's action that makes reviews and class patterns visible to students. Before release, the lecturer can edit or hide any review.
-
-**Advisory** – All homework feedback is advice only: no grades, no scores, no ranking.
-_Avoid_: "grade", "score", "mark".
+**Release** – The lecturer's action that makes scores, ranks, reviews, and peer comparisons visible to students. Before release, the lecturer can edit or hide any review.
 
 ## Roles and screens
 

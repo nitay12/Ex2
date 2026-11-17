@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import Response
 
 from .. import totp
-from ..context import Ctx, current_lesson, final_qr_active, qr_visible, require_lecturer
+from ..context import Ctx, current_lesson, final_qr_active, loads, qr_visible, require_lecturer
 from ..live import poll_rounds, revealed_poll
 
 router = APIRouter(prefix="/api/projector")
@@ -36,6 +36,7 @@ def projector_state(request: Request, ctx: Ctx = Depends(require_lecturer)):
     poll = revealed_poll(ctx, lesson["id"])
     if poll:
         out.update(mode="poll", poll={"question": poll["question"],
+                                      "options": loads(poll["options_json"], {}),
                                       "rounds": poll_rounds(ctx, poll, revealed_only=True)})
     return out
 

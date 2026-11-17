@@ -15,6 +15,7 @@
   </header>
 
   <main class="container">
+    <div id="offline-banner" class="alert alert-warn small hidden"></div>
     <nav class="tabs" aria-label="ניווט ראשי">
       <button type="button" class="tab-btn active" data-tab="live">שיעור חי</button>
       <button type="button" class="tab-btn" data-tab="lessons">שיעורים קודמים</button>
@@ -151,10 +152,10 @@
           </div>
           <p id="poll-question" style="margin:8px 0;font-weight:600"></p>
           <div class="poll-choices" id="poll-choices">
-            <button type="button" class="choice-btn" data-choice="A">A</button>
-            <button type="button" class="choice-btn" data-choice="B">B</button>
-            <button type="button" class="choice-btn" data-choice="C">C</button>
-            <button type="button" class="choice-btn" data-choice="D">D</button>
+            <button type="button" class="choice-btn" data-choice="A"><strong>A</strong><span class="choice-sub small muted"></span></button>
+            <button type="button" class="choice-btn" data-choice="B"><strong>B</strong><span class="choice-sub small muted"></span></button>
+            <button type="button" class="choice-btn" data-choice="C"><strong>C</strong><span class="choice-sub small muted"></span></button>
+            <button type="button" class="choice-btn" data-choice="D"><strong>D</strong><span class="choice-sub small muted"></span></button>
           </div>
           <div class="small muted" style="margin:6px 0 4px">רמת ביטחון (אופציונלי):</div>
           <div class="conf-pills" id="conf-pills">
@@ -229,7 +230,7 @@
     <!-- Tab 3: Homework -->
     <section id="tab-homework" class="hidden">
       <div class="alert alert-info small">
-        <strong>משוב ייעוצי בלבד:</strong> הגשת תרגילים וקבלת משוב בונה ללא ציונים וללא דירוג מול הכיתה.
+        <strong>בדיקה והשוואה חכמה (AI + OCR):</strong> העלאת PDF (כולל סרוק) או תמונה, ציון ומשוב עמוק עם השוואה מפורשת לכיתה.
       </div>
       <div id="homework-list"></div>
     </section>
@@ -240,6 +241,7 @@
   </main>
 
   <script src="/static/common.js"></script>
+  <script src="/static/offline.js"></script>
   <script src="/static/modem.js"></script>
   <script src="/static/student.js"></script>
 </body>

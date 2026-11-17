@@ -78,7 +78,9 @@ def test_pages_are_served(env):
         r = env.client.get(path)
         assert r.status_code == 200 and 'dir="rtl"' in r.text, path
         assert r.headers.get("referrer-policy") == "no-referrer"
-    for asset in ("app.css", "common.js", "modem.js", "student.js", "diag.js",
+    for asset in ("app.css", "common.js", "offline.js", "modem.js", "student.js", "diag.js",
                   "lecturer.js", "projector.js", "report.js", "homework.js"):
         assert env.client.get(f"/static/{asset}").status_code == 200, asset
+    sw = env.client.get("/sw.js")
+    assert sw.status_code == 200 and sw.headers.get("service-worker-allowed") == "/"
     assert env.client.get("/api/health").json()["ok"] is True

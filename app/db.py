@@ -92,6 +92,7 @@ CREATE TABLE IF NOT EXISTS polls (
     lesson_id INTEGER NOT NULL,
     topic_id INTEGER,
     question TEXT NOT NULL DEFAULT '',
+    options_json TEXT NOT NULL DEFAULT '{}',
     root_id INTEGER,
     round INTEGER NOT NULL DEFAULT 1,
     opened_at REAL NOT NULL,
@@ -143,8 +144,12 @@ CREATE TABLE IF NOT EXISTS comments (
     id INTEGER PRIMARY KEY,
     lesson_id INTEGER NOT NULL,
     text TEXT NOT NULL,
-    at REAL NOT NULL
+    at REAL NOT NULL,
+    client_id TEXT
 );
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_comments_client
+    ON comments(lesson_id, client_id) WHERE client_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS exercises (
     id INTEGER PRIMARY KEY,
@@ -158,6 +163,7 @@ CREATE TABLE IF NOT EXISTS exercises (
     review_status TEXT NOT NULL DEFAULT 'none',
     review_error TEXT,
     patterns_json TEXT,
+    peer_stats_json TEXT,
     released INTEGER NOT NULL DEFAULT 0,
     released_at REAL
 );
@@ -169,6 +175,7 @@ CREATE TABLE IF NOT EXISTS submissions (
     name TEXT NOT NULL,
     receipt TEXT NOT NULL,
     file_path TEXT NOT NULL,
+    mime_type TEXT NOT NULL DEFAULT 'application/pdf',
     text TEXT NOT NULL DEFAULT '',
     uploaded_at REAL NOT NULL,
     review_json TEXT,
@@ -194,6 +201,19 @@ class Database:
             self._conn.execute("PRAGMA synchronous=NORMAL")
             self._conn.execute("PRAGMA foreign_keys=ON")
             self._conn.executescript(SCHEMA)
+            self._migrate()
+
+    def _migrate(self) -> None:
+        migrations = (
+            ("polls", "options_json", "TEXT NOT NULL DEFAULT '{}'"),
+            ("comments", "client_id", "TEXT"),
+            ("exercises", "peer_stats_json", "TEXT"),
+            ("submissions", "mime_type", "TEXT NOT NULL DEFAULT 'application/pdf'"),
+        )
+        for table, col, ddl in migrations:
+            cols = {r["name"] for r in self._conn.execute(f"PRAGMA table_info({table})").fetchall()}
+            if col not in cols:
+                self._conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
 
     def close(self) -> None:
         with self._lock:

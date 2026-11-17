@@ -15,6 +15,7 @@ from app.adapters.llm import AdapterError
 from app.clock import FakeClock
 from app.config import Settings
 from app.main import create_app
+from app.media import PassthroughMediaProcessor
 
 KEY = "test-lecturer-key"
 START = 1_800_000_000.0  # divisible by 30 and by 60
@@ -64,13 +65,21 @@ class FakeLLM:
         self._call("review_submission", submission, peers)
         if self.review:
             return self.review(criteria, submission, peers)
-        return {"summary": "עבודה טובה",
-                "criteria": [{"criterion": c, "status": "missing" if i == 0 else "met",
-                              "comment": "הערה", "suggestion": "הצעה לשיפור"} for i, c in enumerate(criteria)]}
-
-    def class_patterns(self, criteria, reviews):
-        self._call("class_patterns")
-        return [{"criterion": c, "pattern": f"דפוס: {c}"} for c in criteria]
+        return {
+            "score": 82,
+            "summary": "עבודה טובה",
+            "peer_comparison_paragraph": "הפתרון שלך דומה לממוצע הכיתתי אך חסר טיפול במקרה הקצה לעומת הפתרונות המובילים.",
+            "comparison_table": [
+                {"aspect": c, "student_solution": "מיושם חלקית",
+                 "class_average": "מיושם חלקית", "best_solution": "מלא וברור"}
+                for c in criteria
+            ],
+            "criteria": [
+                {"criterion": c, "status": "missing" if i == 0 else "met",
+                 "comment": "הערה", "suggestion": "הצעה לשיפור"}
+                for i, c in enumerate(criteria)
+            ],
+        }
 
 
 class FakeTranscriber:
@@ -150,7 +159,11 @@ def env(tmp_path):
     stt = FakeTranscriber()
     settings = Settings(data_dir=tmp_path, lecturer_key=KEY, public_base_url="https://nochach.test",
                         campus_networks=[ipaddress.ip_network("10.20.0.0/16")], trust_proxy=True)
-    app = create_app(settings, clock=clock, llm=llm, transcriber=stt)
+    app = create_app(
+        settings, clock=clock, llm=llm, transcriber=stt,
+        media=PassthroughMediaProcessor(),
+        ocr=lambda img: "OCR extracted assignment solution",
+    )
     client = TestClient(app)
     yield Env(client=client, clock=clock, llm=llm, stt=stt, app=app)
     client.close()

@@ -170,3 +170,131 @@ def test_llm_failure_keeps_questions_and_can_be_reprocessed(env):
     env.client.post(f"/api/lecturer/lessons/{lesson['id']}/report/process", headers=env.lh)
     rep = env.client.get(f"/api/lecturer/lessons/{lesson['id']}/report", headers=env.lh).json()
     assert rep["status"] == "done" and rep["questions"][0]["status"] == "draft"
+
+
+def test_ffmpeg_under_25mb_does_not_chunk(tmp_path, monkeypatch):
+    import sys
+    import types
+    from app.media import FFmpegMediaProcessor, WHISPER_MAX_BYTES
+
+    src = tmp_path / "lecture.mp4"
+    src.write_bytes(b"fake-video")
+    calls = {"probe": 0, "runs": []}
+
+    class _Stream:
+        def __init__(self, out_path=None):
+            self.out_path = out_path
+        def output(self, out_path, **kwargs):
+            self.kwargs = kwargs
+            return _StreamWithOut(out_path, kwargs)
+
+    class _StreamWithOut:
+        def __init__(self, out_path, kwargs):
+            self.out_path = out_path
+            self.kwargs = kwargs
+        def overwrite_output(self):
+            return self
+        def run(self, **run_kwargs):
+            calls["runs"].append((self.out_path, self.kwargs))
+            with open(self.out_path, "wb") as fh:
+                fh.write(b"\x00" * (10 * 1024 * 1024))  # 10 MB <= 25 MB
+
+    fake_mod = types.SimpleNamespace(
+        input=lambda p: _Stream(),
+        probe=lambda p: calls.__setitem__("probe", calls["probe"] + 1) or {"format": {"duration": "120.0"}},
+    )
+    monkeypatch.setitem(sys.modules, "ffmpeg", fake_mod)
+
+    transcribe_calls = []
+    proc = FFmpegMediaProcessor(threshold_bytes=WHISPER_MAX_BYTES)
+    res = proc.transcribe_recording(src, lambda p: transcribe_calls.append(p) or {
+        "text": "תמלול קצר",
+        "segments": [{"start": 0.0, "end": 4.0, "text": "תמלול קצר"}],
+    })
+    assert len(calls["runs"]) == 1
+    assert calls["runs"][0][1]["vn"] is None and calls["runs"][0][1]["acodec"] == "libmp3lame"
+    assert calls["probe"] == 0  # MUST NOT chunk when <= 25 MB
+    assert len(transcribe_calls) == 1
+    assert res["text"] == "תמלול קצר"
+
+
+def test_ffmpeg_over_25mb_splits_chunks_and_unifies(tmp_path, monkeypatch):
+    import sys
+    import types
+    from app.media import FFmpegMediaProcessor
+
+    src = tmp_path / "long_zoom.mp4"
+    src.write_bytes(b"fake-long-video")
+    calls = {"runs": []}
+
+    class _Stream:
+        def output(self, out_path, **kwargs):
+            return _StreamOut(out_path, kwargs)
+
+    class _StreamOut:
+        def __init__(self, out_path, kwargs):
+            self.out_path = out_path
+            self.kwargs = kwargs
+        def overwrite_output(self):
+            return self
+        def run(self, **_kw):
+            calls["runs"].append((self.out_path, self.kwargs))
+            size = 26 * 1024 * 1024 if self.out_path.endswith("audio.mp3") else 13 * 1024 * 1024
+            with open(self.out_path, "wb") as fh:
+                fh.write(b"\x00" * size)
+
+    fake_mod = types.SimpleNamespace(
+        input=lambda p: _Stream(),
+        probe=lambda p: {"format": {"duration": "200.0"}},
+    )
+    monkeypatch.setitem(sys.modules, "ffmpeg", fake_mod)
+
+    seen = []
+    def fake_transcribe(chunk_path):
+        idx = len(seen)
+        seen.append(chunk_path.name)
+        return {
+            "text": f"חלק {idx + 1}",
+            "segments": [{"start": 1.0, "end": 5.0, "text": f"קטע {idx + 1}"}],
+        }
+
+    proc = FFmpegMediaProcessor(threshold_bytes=25 * 1024 * 1024, chunk_target_bytes=20 * 1024 * 1024)
+    res = proc.transcribe_recording(src, fake_transcribe)
+    assert len(seen) == 2
+    assert res["text"] == "חלק 1 חלק 2"
+    assert [s["start"] for s in res["segments"]] == [1.0, 101.0]
+    assert [s["text"] for s in res["segments"]] == ["קטע 1", "קטע 2"]
+
+
+def test_upload_video_triggers_background_media_pipeline(tmp_path):
+    from conftest import KEY, START, FakeLLM, FakeTranscriber
+    from fastapi.testclient import TestClient
+    from app.clock import FakeClock
+    from app.config import Settings
+    from app.main import create_app
+
+    called = []
+    class _SpyMedia:
+        def transcribe_recording(self, src_path, transcribe_fn):
+            called.append(src_path.name)
+            return transcribe_fn(src_path)
+
+    app = create_app(
+        Settings(data_dir=tmp_path, lecturer_key=KEY),
+        clock=FakeClock(START), llm=FakeLLM(), transcriber=FakeTranscriber(), media=_SpyMedia(),
+    )
+    c = TestClient(app)
+    lh = {"X-Lecturer-Key": KEY}
+    lid = c.post("/api/lecturer/lessons", headers=lh, json={"title": "Zoom"}).json()["id"]
+    c.post(f"/api/lecturer/lessons/{lid}/end", headers=lh)
+    r = c.post(
+        f"/api/lecturer/lessons/{lid}/recording",
+        headers=lh,
+        data={"recording_started_at": str(START)},
+        files={"file": ("zoom.mp4", b"\x00\x00\x00\x20ftypmp42", "video/mp4")},
+    )
+    assert r.status_code == 200
+    rep = c.get(f"/api/lecturer/lessons/{lid}/report", headers=lh).json()
+    assert rep["status"] == "done" and called == ["recording.mp4"]
+    c.close()
+    app.state.ctx.db.close()

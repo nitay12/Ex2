@@ -171,9 +171,15 @@
       <div class="grid-2">
         <div class="card">
           <h2>סקר מהיר (A–D)</h2>
-          <div class="row" style="margin-bottom:10px">
+          <div class="row" style="margin-bottom:8px">
             <input id="poll-q-input" type="text" maxlength="300" placeholder="טקסט השאלה (אופציונלי — ניתן לשאול בעל פה)" style="flex:1">
             <button type="button" id="btn-open-poll" class="btn btn-primary">פתח סקר חדש</button>
+          </div>
+          <div class="grid-2" style="margin-bottom:10px">
+            <input id="poll-opt-A" type="text" maxlength="120" placeholder="אופציה A (אופציונלי, למשל: כן)">
+            <input id="poll-opt-B" type="text" maxlength="120" placeholder="אופציה B (אופציונלי, למשל: לא)">
+            <input id="poll-opt-C" type="text" maxlength="120" placeholder="אופציה C (אופציונלי)">
+            <input id="poll-opt-D" type="text" maxlength="120" placeholder="אופציה D (אופציונלי)">
           </div>
           <div id="poll-controls" class="row hidden" style="margin-bottom:10px">
             <button type="button" id="btn-close-poll" class="btn btn-sm">סגור סקר</button>

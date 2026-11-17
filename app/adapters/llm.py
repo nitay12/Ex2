@@ -36,10 +36,7 @@ class LLM(Protocol):
 
     def review_submission(self, requirements: str, criteria: list[str], solution: str,
                           submission: str, peers: list[str]) -> dict:
-        """-> {summary, criteria: [{criterion, status: met|partial|missing, comment, suggestion}]}"""
-
-    def class_patterns(self, criteria: list[str], reviews: list[dict]) -> list[dict]:
-        """-> [{criterion, pattern}]"""
+        """-> {score, summary, peer_comparison_paragraph, comparison_table, criteria}"""
 
 
 class NullLLM:
@@ -49,7 +46,7 @@ class NullLLM:
         raise AdapterError("LLM not configured (set NOCHACH_LLM_API_KEY)")
 
     clarify = group_questions = summarize = suggest_topics = _fail
-    draft_answer = topic_summary = review_submission = class_patterns = _fail
+    draft_answer = topic_summary = review_submission = _fail
 
 
 SYSTEM = (
@@ -177,31 +174,26 @@ class OpenAICompatibleLLM:
 
     def review_submission(self, requirements, criteria, solution, submission, peers) -> dict:
         peer_text = "\n\n".join(f"--- Peer submission {i + 1} ---\n{_clip(p, 8000)}"
-                                for i, p in enumerate(peers))
+                                for i, p in enumerate(peers)) or "(No peer submissions available)"
         data = self._json(
-            "Review an anonymous homework submission. This is ADVISORY feedback, not a grade: "
-            "never give scores or rankings. For every criterion decide status "
-            "met / partial / missing, write a short comment and one concrete improvement "
-            "suggestion (Hebrew). Use the lecturer's solution as the baseline and the peer "
-            "submissions only to understand common approaches (never mention them).\n\n"
+            "Perform a deep review of an anonymous homework submission against the lecturer's solution "
+            "and the anonymized peer submissions from the class. Give a numeric score (0-100) AND "
+            "explicitly compare this student's solution to the average and best solutions in the class.\n"
+            "1. Give an overall numeric score (integer 0-100).\n"
+            "2. For each criterion, choose status met / partial / missing and write a concise Hebrew comment and suggestion.\n"
+            "3. Write `peer_comparison_paragraph`: a dedicated Hebrew paragraph explicitly comparing this student's "
+            "solution against the class average and the strongest peer solutions.\n"
+            "4. Build `comparison_table`: an array of rows comparing key aspects (`aspect`, `student_solution`, "
+            "`class_average`, `best_solution`) in Hebrew.\n\n"
             f"Requirements:\n{_clip(requirements, 6000)}\n\nCriteria: {json.dumps(criteria, ensure_ascii=False)}\n\n"
             f"Lecturer solution:\n{_clip(solution, 15000)}\n\n{peer_text}\n\n"
             f"--- Submission to review ---\n{_clip(submission, 20000)}\n\n"
-            'Shape: {"summary": string, "criteria": [{"criterion": string, '
-            '"status": "met"|"partial"|"missing", "comment": string, "suggestion": string}]}'
+            'Shape: {"score": number, "summary": string, "peer_comparison_paragraph": string, '
+            '"comparison_table": [{"aspect": string, "student_solution": string, '
+            '"class_average": string, "best_solution": string}], '
+            '"criteria": [{"criterion": string, "status": "met"|"partial"|"missing", '
+            '"comment": string, "suggestion": string}]}'
         )
         if not isinstance(data.get("criteria"), list):
             raise AdapterError("bad review output")
         return data
-
-    def class_patterns(self, criteria, reviews) -> list[dict]:
-        compact = [[{"criterion": c.get("criterion"), "status": c.get("status"),
-                     "comment": c.get("comment")} for c in r.get("criteria", [])] for r in reviews]
-        data = self._json(
-            "From these anonymous per-submission reviews, describe the most common mistake "
-            "pattern for each criterion in one Hebrew sentence (no names, no rankings).\n"
-            f"Criteria: {json.dumps(criteria, ensure_ascii=False)}\n"
-            f"Reviews: {_clip(json.dumps(compact, ensure_ascii=False), 50000)}\n"
-            'Shape: {"patterns": [{"criterion": string, "pattern": string}]}'
-        )
-        return list(data["patterns"])

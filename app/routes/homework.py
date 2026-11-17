@@ -1,6 +1,6 @@
-"""Homework: exercises, one PDF per student ID, a one-time anonymised LLM
-review after the deadline, class patterns, lecturer edit/hide and release
-(ADR-0005). Everything students see is advisory - no grades, no ranking."""
+"""Homework: exercises, PDF & image submissions with pytesseract OCR,
+explicit peer comparison against class average/best, scores/ranks, lecturer edit/hide,
+and release (amending ADR-0005)."""
 from __future__ import annotations
 
 import random
@@ -8,11 +8,11 @@ import re
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from ..adapters.llm import AdapterError
 from ..context import Ctx, dumps, get_ctx, loads, new_token, normalize_student_id, require_lecturer
-from ..files import pdf_text, read_pdf_upload
+from ..files import extract_assignment_text, read_assignment_upload
 
 router = APIRouter(prefix="/api")
 
@@ -27,10 +27,6 @@ class ReviewEdit(BaseModel):
 
 class Release(BaseModel):
     released: bool = True
-
-
-class PatternsEdit(BaseModel):
-    patterns: list[dict]
 
 
 def _exercise(ctx: Ctx, exercise_id: int) -> dict:
@@ -73,15 +69,17 @@ def create_exercise(title: str = Form(..., min_length=1, max_length=200),
         raise HTTPException(422, "at least one review criterion is required")
     solution = solution_text.strip()
     data = None
+    ext = ".pdf"
     if solution_file is not None and solution_file.filename:
-        data = read_pdf_upload(solution_file, ctx.settings.max_pdf_mb)
-        solution = (solution + "\n\n" + pdf_text(data)).strip()
+        data, ext, mime = read_assignment_upload(solution_file, ctx.settings.max_pdf_mb)
+        extracted = extract_assignment_text(data, mime, ocr_fn=ctx.ocr)
+        solution = (solution + "\n\n" + extracted).strip()
     cur = ctx.db.execute(
         "INSERT INTO exercises (title, requirements, criteria_json, deadline, solution_text, created_at) "
         "VALUES (?,?,?,?,?,?)", (title.strip(), requirements.strip(), dumps(crit), deadline, solution, ctx.now()))
     ex_id = cur.lastrowid
     if data is not None:
-        dest = ctx.settings.upload_dir / f"exercise_{ex_id}" / "solution.pdf"
+        dest = ctx.settings.upload_dir / f"exercise_{ex_id}" / f"solution{ext}"
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes(data)
         ctx.db.execute("UPDATE exercises SET solution_path=? WHERE id=?", (str(dest), ex_id))
@@ -107,9 +105,11 @@ def lecturer_exercise(exercise_id: int, ctx: Ctx = Depends(require_lecturer)):
     item = _public_exercise(ctx, ex)
     item.update(
         solution_text=ex["solution_text"], review_status=ex["review_status"], review_error=ex["review_error"],
-        patterns=loads(ex["patterns_json"], []), submission_count=len(subs),
+        peer_stats=loads(ex["peer_stats_json"], None),
+        submission_count=len(subs),
         submissions=[{"id": s["id"], "student_id": s["student_id"], "name": s["name"],
-                      "uploaded_at": s["uploaded_at"], "has_text": bool(s["text"].strip()),
+                      "uploaded_at": s["uploaded_at"], "mime_type": s["mime_type"],
+                      "has_text": bool(s["text"].strip()),
                       "review": loads(s["review_json"], None), "hidden": bool(s["hidden"]),
                       "edited": bool(s["edited"])} for s in subs])
     return item
@@ -127,6 +127,34 @@ def start_review(exercise_id: int, background: BackgroundTasks, ctx: Ctx = Depen
     return {"review_status": "running"}
 
 
+def _derive_score(items: list[dict], raw_score) -> float:
+    if raw_score is not None:
+        try:
+            return round(max(0.0, min(100.0, float(raw_score))), 1)
+        except (TypeError, ValueError):
+            pass
+    if not items:
+        return 0.0
+    pts = {"met": 100.0, "partial": 50.0, "missing": 0.0}
+    return round(sum(pts.get(it["status"], 50.0) for it in items) / len(items), 1)
+
+
+def _normalize_table(raw_table) -> list[dict]:
+    if not isinstance(raw_table, list):
+        return []
+    rows = []
+    for row in raw_table:
+        if not isinstance(row, dict):
+            continue
+        rows.append({
+            "aspect": str(row.get("aspect") or "").strip(),
+            "student_solution": str(row.get("student_solution") or "").strip(),
+            "class_average": str(row.get("class_average") or "").strip(),
+            "best_solution": str(row.get("best_solution") or "").strip(),
+        })
+    return rows
+
+
 def _normalize_review(raw: dict, criteria: list[str]) -> dict:
     by_name = {str(c.get("criterion", "")).strip(): c for c in raw.get("criteria", []) if isinstance(c, dict)}
     items = []
@@ -138,7 +166,49 @@ def _normalize_review(raw: dict, criteria: list[str]) -> dict:
         status = c.get("status") if c.get("status") in STATUSES else "partial"
         items.append({"criterion": name, "status": status, "comment": str(c.get("comment") or ""),
                       "suggestion": str(c.get("suggestion") or "")})
-    return {"summary": str(raw.get("summary") or ""), "criteria": items}
+    out = {
+        "score": _derive_score(items, raw.get("score")),
+        "summary": str(raw.get("summary") or ""),
+        "peer_comparison_paragraph": str(raw.get("peer_comparison_paragraph") or "").strip(),
+        "comparison_table": _normalize_table(raw.get("comparison_table")),
+        "criteria": items,
+    }
+    for extra in ("rank", "percentile", "class_average", "highest_score", "total_reviewed"):
+        if extra in raw and raw[extra] is not None:
+            out[extra] = raw[extra]
+    return out
+
+
+def _attach_peer_stats(ctx: Ctx, reviewed: list[tuple[int, dict]]) -> dict | None:
+    if not reviewed:
+        return None
+    scores = [float(r["score"]) for _, r in reviewed]
+    avg = round(sum(scores) / len(scores), 1)
+    best = round(max(scores), 1)
+    worst = round(min(scores), 1)
+    total = len(scores)
+    stats = {
+        "class_average": avg,
+        "highest_score": best,
+        "lowest_score": worst,
+        "total_reviewed": total,
+    }
+    for sid, rev in reviewed:
+        s = float(rev["score"])
+        rank = 1 + sum(1 for other in scores if other > s)
+        pct = round(100.0 * sum(1 for other in scores if other <= s) / total, 1)
+        rev["rank"] = rank
+        rev["percentile"] = pct
+        rev["class_average"] = avg
+        rev["highest_score"] = best
+        rev["total_reviewed"] = total
+        if not rev["peer_comparison_paragraph"]:
+            rev["peer_comparison_paragraph"] = (
+                f"ציון ההגשה שלך הוא {s}, בדירוג {rank} מתוך {total} "
+                f"(ממוצע כיתתי: {avg}, הציון הגבוה בכיתה: {best})."
+            )
+        ctx.db.execute("UPDATE submissions SET review_json=? WHERE id=?", (dumps(rev), sid))
+    return stats
 
 
 def run_review(ctx: Ctx, exercise_id: int, rng: random.Random | None = None) -> None:
@@ -148,44 +218,36 @@ def run_review(ctx: Ctx, exercise_id: int, rng: random.Random | None = None) -> 
     subs = ctx.db.all("SELECT * FROM submissions WHERE exercise_id=? ORDER BY id", (exercise_id,))
     anon = {s["id"]: anonymize(s["text"], s["student_id"], s["name"]) for s in subs}
     failures = 0
-    reviews = []
+    reviewed: list[tuple[int, dict]] = []
     for s in subs:
         if not anon[s["id"]].strip():
-            review = {"summary": "לא ניתן היה לחלץ טקסט מה-PDF (ייתכן שהוא סרוק).", "criteria": [],
-                      "error": "no_text"}
+            review = {
+                "summary": "לא ניתן היה לחלץ טקסט מההגשה (גם לאחר OCR).",
+                "criteria": [],
+                "error": "no_text",
+            }
+            ctx.db.execute("UPDATE submissions SET review_json=?, edited=0 WHERE id=?", (dumps(review), s["id"]))
         else:
             others = [anon[o["id"]] for o in subs if o["id"] != s["id"] and anon[o["id"]].strip()]
-            peers = rng.sample(others, min(3, len(others)))
+            peers = rng.sample(others, min(5, len(others)))
             try:
                 review = _normalize_review(
                     ctx.llm.review_submission(ex["requirements"], criteria, ex["solution_text"],
                                               anon[s["id"]], peers), criteria)
-                reviews.append(review)
+                reviewed.append((s["id"], review))
+                ctx.db.execute("UPDATE submissions SET review_json=?, edited=0 WHERE id=?", (dumps(review), s["id"]))
             except (AdapterError, AttributeError, TypeError) as exc:
                 failures += 1
                 review = {"summary": "", "criteria": [], "error": f"llm: {exc}"}
-        ctx.db.execute("UPDATE submissions SET review_json=?, edited=0 WHERE id=?", (dumps(review), s["id"]))
+                ctx.db.execute("UPDATE submissions SET review_json=?, edited=0 WHERE id=?", (dumps(review), s["id"]))
 
-    patterns = []
-    for name in criteria:
-        statuses = [next((c["status"] for c in r["criteria"] if c["criterion"] == name), None) for r in reviews]
-        missing = statuses.count("missing")
-        partial = statuses.count("partial")
-        patterns.append({"criterion": name, "total": len(reviews), "missing": missing, "partial": partial,
-                         "met": statuses.count("met"),
-                         "headline": f"{missing + partial} מתוך {len(reviews)} הגשות לא עמדו במלואן בקריטריון זה",
-                         "pattern": ""})
-    if reviews:
-        try:
-            described = {str(p.get("criterion")): str(p.get("pattern") or "")
-                         for p in ctx.llm.class_patterns(criteria, reviews)}
-            for p in patterns:
-                p["pattern"] = described.get(p["criterion"], "")
-        except (AdapterError, AttributeError, TypeError):
-            pass
+    peer_stats = _attach_peer_stats(ctx, reviewed)
     status = "failed" if subs and failures == len(subs) else "done"
-    ctx.db.execute("UPDATE exercises SET review_status=?, review_error=?, patterns_json=? WHERE id=?",
-                   (status, f"{failures} reviews failed" if failures else None, dumps(patterns), exercise_id))
+    ctx.db.execute(
+        "UPDATE exercises SET review_status=?, review_error=?, patterns_json=NULL, peer_stats_json=? WHERE id=?",
+        (status, f"{failures} reviews failed" if failures else None,
+         dumps(peer_stats) if peer_stats else None, exercise_id),
+    )
 
 
 @router.put("/lecturer/submissions/{submission_id}/review")
@@ -195,25 +257,15 @@ def edit_review(submission_id: int, body: ReviewEdit, ctx: Ctx = Depends(require
         raise HTTPException(404, "submission not found")
     if body.review is not None:
         ex = _exercise(ctx, s["exercise_id"])
-        review = _normalize_review(body.review, loads(ex["criteria_json"], []))
+        existing = loads(s["review_json"], {}) or {}
+        merged = {**existing, **body.review}
+        review = _normalize_review(merged, loads(ex["criteria_json"], []))
         ctx.db.execute("UPDATE submissions SET review_json=?, edited=1 WHERE id=?", (dumps(review), submission_id))
     if body.hidden is not None:
         ctx.db.execute("UPDATE submissions SET hidden=? WHERE id=?", (int(body.hidden), submission_id))
     s = ctx.db.one("SELECT id, review_json, hidden, edited FROM submissions WHERE id=?", (submission_id,))
     return {"id": s["id"], "review": loads(s["review_json"], None), "hidden": bool(s["hidden"]),
             "edited": bool(s["edited"])}
-
-
-@router.put("/lecturer/exercises/{exercise_id}/patterns")
-def edit_patterns(exercise_id: int, body: PatternsEdit, ctx: Ctx = Depends(require_lecturer)):
-    ex = _exercise(ctx, exercise_id)
-    current = {p["criterion"]: p for p in loads(ex["patterns_json"], [])}
-    for p in body.patterns:
-        name = str(p.get("criterion", ""))
-        if name in current:
-            current[name]["pattern"] = str(p.get("pattern") or "")[:2000]
-    ctx.db.execute("UPDATE exercises SET patterns_json=? WHERE id=?", (dumps(list(current.values())), exercise_id))
-    return {"patterns": list(current.values())}
 
 
 @router.post("/lecturer/exercises/{exercise_id}/release")
@@ -228,10 +280,10 @@ def release(exercise_id: int, body: Release, ctx: Ctx = Depends(require_lecturer
 
 @router.get("/lecturer/submissions/{submission_id}/file")
 def submission_file(submission_id: int, ctx: Ctx = Depends(require_lecturer)):
-    s = ctx.db.one("SELECT file_path FROM submissions WHERE id=?", (submission_id,))
+    s = ctx.db.one("SELECT file_path, mime_type FROM submissions WHERE id=?", (submission_id,))
     if not s:
         raise HTTPException(404, "submission not found")
-    return FileResponse(s["file_path"], media_type="application/pdf")
+    return FileResponse(s["file_path"], media_type=s["mime_type"] or "application/pdf")
 
 
 # ----------------------------------------------------------------- student
@@ -254,22 +306,23 @@ def submit(exercise_id: int, student_id: str = Form(...), name: str = Form(...),
     name = " ".join(name.split())
     if not (2 <= len(name) <= 60):
         raise HTTPException(422, "invalid name")
-    data = read_pdf_upload(file, ctx.settings.max_pdf_mb)
+    data, ext, mime = read_assignment_upload(file, ctx.settings.max_pdf_mb)
     existing = ctx.db.one("SELECT * FROM submissions WHERE exercise_id=? AND student_id=?", (exercise_id, sid))
     if existing and receipt != existing["receipt"]:
         raise HTTPException(403, "this ID already submitted from another device")
-    dest = ctx.settings.upload_dir / f"exercise_{exercise_id}" / f"{sid}.pdf"
+    dest = ctx.settings.upload_dir / f"exercise_{exercise_id}" / f"{sid}{ext}"
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_bytes(data)
-    text = pdf_text(data)
+    text = extract_assignment_text(data, mime, ocr_fn=ctx.ocr)
     if existing:
-        ctx.db.execute("UPDATE submissions SET name=?, file_path=?, text=?, uploaded_at=? WHERE id=?",
-                       (name, str(dest), text, now, existing["id"]))
-        return {"receipt": existing["receipt"], "uploaded_at": now, "replaced": True}
+        ctx.db.execute("UPDATE submissions SET name=?, file_path=?, mime_type=?, text=?, uploaded_at=? WHERE id=?",
+                       (name, str(dest), mime, text, now, existing["id"]))
+        return {"receipt": existing["receipt"], "uploaded_at": now, "replaced": True, "text_chars": len(text)}
     rec = new_token()
-    ctx.db.execute("INSERT INTO submissions (exercise_id, student_id, name, receipt, file_path, text, uploaded_at) "
-                   "VALUES (?,?,?,?,?,?,?)", (exercise_id, sid, name, rec, str(dest), text, now))
-    return {"receipt": rec, "uploaded_at": now, "replaced": False}
+    ctx.db.execute(
+        "INSERT INTO submissions (exercise_id, student_id, name, receipt, file_path, mime_type, text, uploaded_at) "
+        "VALUES (?,?,?,?,?,?,?,?)", (exercise_id, sid, name, rec, str(dest), mime, text, now))
+    return {"receipt": rec, "uploaded_at": now, "replaced": False, "text_chars": len(text)}
 
 
 @router.get("/exercises/{exercise_id}/mine")
@@ -279,11 +332,10 @@ def my_submission(exercise_id: int, receipt: str = Query(..., max_length=64), ct
     if not s:
         raise HTTPException(404, "no submission for this receipt")
     out = {"submitted": True, "uploaded_at": s["uploaded_at"], "released": bool(ex["released"]),
-           "advisory": True, "review": None, "patterns": None}
+           "review": None, "peer_stats": None}
     if ex["released"]:
         review = loads(s["review_json"], None)
         if review and not s["hidden"] and not review.get("error"):
             out["review"] = review
-        out["patterns"] = [{"criterion": p["criterion"], "headline": p["headline"], "pattern": p["pattern"]}
-                           for p in loads(ex["patterns_json"], [])]
+        out["peer_stats"] = loads(ex["peer_stats_json"], None)
     return out

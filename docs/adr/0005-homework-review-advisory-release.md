@@ -1,6 +1,8 @@
 # ADR-0005: Advisory-Only Homework Review with Anonymisation and Explicit Release
 
-**Status:** Accepted
+**Status:** Superseded / Amended (Explicit Peer Comparison, OCR & Numeric Scores)
+
+> _Note (per domain docs): Contradicts the original advisory-only decision in ADR-0005, reopened per assignment requirements to integrate OCR (PDFs, scanned PDFs, and images), explicit comparison paragraphs/tables against class average and best solutions replacing generic `class_patterns`, and numeric scores/ranks._
 
 ## Context
 Students want timely, actionable feedback on homework submissions and visibility into common class-wide mistakes without turning AI feedback into automated grading or stressful peer rankings. Lecturers must retain full editorial control before students see LLM output.

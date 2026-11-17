@@ -117,11 +117,17 @@
   $('btn-open-poll').addEventListener('click', async () => {
     if (!currentLessonId) return;
     const q = $('poll-q-input').value.trim();
+    const options = {};
+    for (const ch of ['A', 'B', 'C', 'D']) {
+      const val = $(`poll-opt-${ch}`).value.trim();
+      if (val) options[ch] = val;
+    }
     await N.api(`/api/lecturer/lessons/${currentLessonId}/polls`, {
       lecturerKey: key,
-      json: { question: q },
+      json: { question: q, options },
     });
     $('poll-q-input').value = '';
+    for (const ch of ['A', 'B', 'C', 'D']) $(`poll-opt-${ch}`).value = '';
     await tick();
   });
 
@@ -324,14 +330,15 @@
         const rows = ['A', 'B', 'C', 'D'].map(ch => {
           const b = r.counts[ch];
           const p = total ? Math.round((b.count / total) * 100) : 0;
+          const optText = r.options && r.options[ch] ? ` · ${N.esc(r.options[ch])}` : '';
           return `
             <div style="margin-bottom:8px">
-              <div class="bar-row">
-                <strong>${ch}</strong>
-                <div class="progress"><div style="width:${p}%"></div></div>
-                <span class="small">${b.count} (${p}%)</span>
+              <div class="between small" style="margin-bottom:2px">
+                <span><strong>${ch}</strong>${optText}</span>
+                <span>${b.count} (${p}%)</span>
               </div>
-              <div class="small muted" style="padding-right:44px">
+              <div class="progress"><div style="width:${p}%"></div></div>
+              <div class="small muted" style="margin-top:2px">
                 בטוח: ${b.sure} · די בטוח: ${b.fairly} · מנחש: ${b.guess}${b.none ? ` · ללא: ${b.none}` : ''}
               </div>
             </div>`;

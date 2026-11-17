@@ -7,7 +7,7 @@ import json
 import re
 import secrets
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Callable
 
 from fastapi import Depends, Header, HTTPException, Query, Request
 
@@ -16,6 +16,7 @@ from .adapters.transcription import Transcriber
 from .clock import Clock
 from .config import Settings
 from .db import Database
+from .media import MediaProcessor
 
 
 @dataclass
@@ -25,6 +26,8 @@ class Ctx:
     clock: Clock
     llm: LLM
     transcriber: Transcriber
+    media: MediaProcessor
+    ocr: Callable[[Any], str] | None = None
 
     def now(self) -> float:
         return self.clock.now()
@@ -158,9 +161,8 @@ def lesson_topics(ctx: Ctx, lesson_id: int, include_suggested: bool = False) -> 
 
 
 def comments_open(ctx: Ctx, lesson: dict) -> bool:
-    later = ctx.db.scalar("SELECT COUNT(*) FROM lessons WHERE started_at > ? AND id != ?",
-                          (lesson["started_at"], lesson["id"]))
-    return not later
+    """Past-class comments stay open even after subsequent lessons start."""
+    return True
 
 
 def loads(value: str | None, default: Any = None) -> Any:

@@ -24,13 +24,16 @@
         const bars = ['A', 'B', 'C', 'D'].map(ch => {
           const c = r.counts[ch].count;
           const pct = total ? Math.round((c / total) * 100) : 0;
+          const optText = r.options && r.options[ch] ? ` · ${N.esc(r.options[ch])}` : '';
           return `
-            <div style="display:grid;grid-template-columns:40px 1fr 90px;gap:10px;align-items:center;margin-bottom:10px">
-              <strong style="font-size:1.3rem">${ch}</strong>
-              <div style="height:22px;background:#0f172a;border-radius:999px;overflow:hidden;border:1px solid #334155">
-                <div style="height:100%;width:${pct}%;background:#38bdf8"></div>
+            <div style="margin-bottom:10px">
+              <div style="font-size:1.1rem;margin-bottom:4px"><strong>${ch}</strong><span style="color:#cbd5e1">${optText}</span></div>
+              <div style="display:grid;grid-template-columns:1fr 90px;gap:10px;align-items:center">
+                <div style="height:22px;background:#0f172a;border-radius:999px;overflow:hidden;border:1px solid #334155">
+                  <div style="height:100%;width:${pct}%;background:#38bdf8"></div>
+                </div>
+                <span style="font-size:1.05rem">${c} (${pct}%)</span>
               </div>
-              <span style="font-size:1.05rem">${c} (${pct}%)</span>
             </div>`;
         }).join('');
         return `<div style="background:#0f172a;padding:18px;border-radius:16px;border:1px solid #334155">

@@ -315,13 +315,20 @@ input:focus, textarea:focus, select:focus {
 }
 
 .choice-btn {
-  padding: 16px;
-  font-size: 1.2rem;
+  padding: 14px 12px;
+  font-size: 1.15rem;
   font-weight: 800;
   border: 2px solid var(--border);
   border-radius: 12px;
   background: var(--surface);
   cursor: pointer;
+}
+
+.choice-sub {
+  display: block;
+  font-weight: 500;
+  margin-top: 4px;
+  word-break: break-word;
 }
 
 .choice-btn.selected {

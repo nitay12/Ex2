@@ -1,6 +1,8 @@
 # ADR-0003: Anonymous Lesson Tokens for Participation
 
-**Status:** Accepted
+**Status:** Amended (Offline & Past-Lesson Comment Access)
+
+> _Note (per domain docs): Amended for comments so checked-in students can queue comments offline via Service Worker + IndexedDB and submit feedback for past classes identified by checked-in `student_id` even after a new lesson starts. Stored `comments` rows still contain no `student_id` or `token`._
 
 ## Context
 Students will only send honest confusion signals and ask questions if the lecturer cannot tell who sent them. At the same time, only checked-in students should participate, and each student should count once in polls, reactions, and topic confusion.

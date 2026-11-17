@@ -1,6 +1,7 @@
 (() => {
   const N = window.Nochach;
   const M = window.NochachModem;
+  const Off = window.NochachOffline;
   const receiver = new M.AcousticReceiver();
 
   let activeTab = 'live';
@@ -321,8 +322,11 @@
       }
       $('poll-round-badge').textContent = `סבב ${data.poll.round}`;
       $('poll-question').textContent = data.poll.question || 'בחרו תשובה בהתאם לשאלת המרצה';
+      const opts = data.poll.options || {};
       document.querySelectorAll('#poll-choices .choice-btn').forEach(b => {
         b.classList.toggle('selected', b.dataset.choice === myChoice);
+        const sub = b.querySelector('.choice-sub');
+        if (sub) sub.textContent = opts[b.dataset.choice] || '';
       });
       document.querySelectorAll('#conf-pills .conf-btn').forEach(b => {
         b.classList.toggle('selected', b.dataset.conf === myConfidence);
@@ -370,11 +374,11 @@
       const bars = ['A', 'B', 'C', 'D'].map(ch => {
         const c = r.counts[ch].count;
         const pct = total ? Math.round((c / total) * 100) : 0;
+        const optText = r.options && r.options[ch] ? ` · ${N.esc(r.options[ch])}` : '';
         return `
-          <div class="bar-row">
-            <strong>${ch}</strong>
+          <div style="margin-bottom:8px">
+            <div class="between small"><span><strong>${ch}</strong>${optText}</span><span class="muted">${c} (${pct}%)</span></div>
             <div class="progress"><div style="width:${pct}%"></div></div>
-            <span class="small muted">${c} (${pct}%)</span>
           </div>`;
       }).join('');
       return `<div style="padding:8px;border:1px solid var(--border);border-radius:10px;margin-bottom:8px">
@@ -462,24 +466,92 @@
     }
   });
 
+  async function updateOfflineBanner() {
+    const banner = $('offline-banner');
+    if (!banner || !Off) return;
+    const queued = await Off.listQueuedComments();
+    if (!navigator.onLine) {
+      banner.classList.remove('hidden');
+      banner.textContent = queued.length
+        ? `מצב אופליין — יש ${queued.length} הערות שמורות מקומית (IndexedDB) שיסתנכרנו אוטומטית כשהחיבור יחזור.`
+        : 'מצב אופליין — ניתן לכתוב הערות והן יישמרו מקומית (IndexedDB) ויסתנכרנו אוטומטית עם חזרת החיבור.';
+    } else if (queued.length) {
+      banner.classList.remove('hidden');
+      banner.textContent = `מסנכרן ${queued.length} הערות שנשמרו אופליין...`;
+    } else {
+      banner.classList.add('hidden');
+      banner.textContent = '';
+    }
+  }
+
+  async function submitCommentWithOfflineFallback(lessonId, lessonTitle, text, ackEl) {
+    const token = N.getToken(lessonId);
+    const profile = N.getProfile();
+    const studentId = profile ? profile.student_id : null;
+    if (navigator.onLine) {
+      try {
+        await N.api(`/api/lessons/${lessonId}/comments`, {
+          lessonToken: token || undefined,
+          json: { text, student_id: studentId },
+        });
+        ackEl.textContent = 'ההערה נשמרה בעילום שם ✓';
+        return true;
+      } catch (err) {
+        if (err && err.status) {
+          ackEl.textContent = err.message;
+          return false;
+        }
+      }
+    }
+    if (Off) {
+      await Off.queueComment({
+        lesson_id: lessonId,
+        lesson_title: lessonTitle || '',
+        text,
+        token,
+        student_id: studentId,
+      });
+      ackEl.textContent = 'אין חיבור כרגע — ההערה נשמרה מקומית (IndexedDB) ותישלח אוטומטית כשהחיבור יחזור ✓';
+      await updateOfflineBanner();
+      return true;
+    }
+    ackEl.textContent = 'אין חיבור לאינטרנט';
+    return false;
+  }
+
   $('live-comment-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!liveState || !liveState.lesson) return;
     const text = $('live-comment-text').value.trim();
     if (!text) return;
-    const token = N.getToken(liveState.lesson.id);
-    try {
-      await N.api(`/api/lessons/${liveState.lesson.id}/comments`, { lessonToken: token, json: { text } });
-      $('live-comment-text').value = '';
-      $('live-comment-ack').textContent = 'ההערה נשמרה בעילום שם ✓';
-    } catch (err) {
-      $('live-comment-ack').textContent = err.message;
-    }
+    const ok = await submitCommentWithOfflineFallback(
+      liveState.lesson.id,
+      liveState.lesson.title,
+      text,
+      $('live-comment-ack'),
+    );
+    if (ok) $('live-comment-text').value = '';
   });
 
   // ---------- Past Lessons Tab ----------
+  const LS_LESSONS_CACHE = 'nochach_past_lessons_cache';
+
+  function saveLessonCache(key, val) {
+    try { localStorage.setItem(key, JSON.stringify(val)); } catch {}
+  }
+
+  function loadLessonCache(key, fallback = null) {
+    try { return JSON.parse(localStorage.getItem(key) || 'null') ?? fallback; } catch { return fallback; }
+  }
+
   async function loadPastLessons() {
-    const lessons = await N.api('/api/student/lessons');
+    let lessons;
+    try {
+      lessons = await N.api('/api/student/lessons');
+      saveLessonCache(LS_LESSONS_CACHE, lessons);
+    } catch {
+      lessons = loadLessonCache(LS_LESSONS_CACHE, []);
+    }
     const sel = $('past-lesson-select');
     if (!lessons.length) {
       sel.innerHTML = '';
@@ -499,8 +571,20 @@
   });
 
   async function renderPastLessonDetail(lessonId) {
-    const data = await N.api(`/api/student/lessons/${lessonId}`);
+    let data;
+    try {
+      data = await N.api(`/api/student/lessons/${lessonId}`);
+      saveLessonCache(`${LS_LESSONS_CACHE}_${lessonId}`, data);
+    } catch {
+      data = loadLessonCache(`${LS_LESSONS_CACHE}_${lessonId}`, null);
+    }
+    if (!data) {
+      $('past-lesson-detail').innerHTML = '<div class="card muted">לא ניתן לטעון את פרטי השיעור במצב אופליין.</div>';
+      return;
+    }
     const token = N.getToken(lessonId);
+    const profile = N.getProfile();
+    const pending = Off ? await Off.listQueuedComments(lessonId) : [];
     let html = '';
 
     html += `<div class="card"><h3>סיכומים ממוקדים לנושאים מורכבים</h3>`;
@@ -530,18 +614,22 @@
     }
     html += `</div>`;
 
-    html += `<div class="card"><h3>הערות על השיעור</h3>`;
-    if (!data.comments_open) {
-      html += `<p class="muted small">אפשרות ההערות לשיעור זה נסגרה עם תחילת השיעור הבא.</p>`;
-    } else if (!token) {
-      html += `<p class="muted small">רק סטודנטים שנרשמו לשיעור זה ממכשיר זה יכולים להשאיר הערה אנונימית.</p>`;
+    html += `<div class="card"><h3>הערות על השיעור (כולל מצב אופליין)</h3>`;
+    if (!token && !profile) {
+      html += `<p class="muted small">כדי להשאיר הערה לשיעור זה יש להגדיר ת״ז בפרטים האישיים (מאומת מול רשימת הנוכחים בשיעור).</p>`;
     } else {
       html += `
+        <p class="small muted" style="margin-top:0">הערות פתוחות גם לאחר תחילת שיעורים חדשים. ללא חיבור אינטרנט ההערה תישמר ב־IndexedDB ותסתנכרן אוטומטית.</p>
         <form id="past-comment-form">
-          <textarea id="past-comment-text" maxlength="1000" placeholder="השאירו הערה אנונימית (פתוח עד תחילת השיעור הבא)..."></textarea>
+          <textarea id="past-comment-text" maxlength="1000" placeholder="השאירו הערה אנונימית על השיעור..."></textarea>
           <button type="submit" class="btn btn-primary" style="margin-top:8px;width:100%">שלח הערה</button>
         </form>
         <div id="past-comment-ack" class="small muted" style="margin-top:6px"></div>`;
+    }
+    if (pending.length) {
+      html += `<div style="margin-top:10px"><strong class="small">ממתינות לסנכרון (${pending.length}):</strong>` +
+        pending.map(p => `<div class="small muted" style="padding:6px 8px;background:var(--surface-2);border-radius:8px;margin-top:4px">${N.esc(p.text)}</div>`).join('') +
+        `</div>`;
     }
     html += `</div>`;
     $('past-lesson-detail').innerHTML = html;
@@ -552,12 +640,10 @@
         e.preventDefault();
         const text = $('past-comment-text').value.trim();
         if (!text) return;
-        try {
-          await N.api(`/api/lessons/${lessonId}/comments`, { lessonToken: token, json: { text } });
+        const ok = await submitCommentWithOfflineFallback(lessonId, data.title, text, $('past-comment-ack'));
+        if (ok) {
           $('past-comment-text').value = '';
-          $('past-comment-ack').textContent = 'ההערה נשמרה בהצלחה ✓';
-        } catch (err) {
-          $('past-comment-ack').textContent = err.message;
+          if (!navigator.onLine) await renderPastLessonDetail(lessonId);
         }
       });
     }
@@ -613,10 +699,10 @@
               <input type="text" name="name" maxlength="60" value="${N.esc(profile ? profile.name : '')}" required>
             </div>
           </div>
-          <label>קובץ PDF להגשה ${mine ? '(העלאה מחדש תחליף את הקובץ הקיים)' : ''}</label>
-          <input type="file" name="file" accept="application/pdf,.pdf" required>
+          <label>קובץ PDF (כולל סרוק) או תמונת תרגיל ${mine ? '(העלאה מחדש תחליף את הקובץ הקיים)' : ''}</label>
+          <input type="file" name="file" accept="application/pdf,.pdf,image/*,.png,.jpg,.jpeg,.webp,.bmp,.tif,.tiff" required>
           <button type="submit" class="btn btn-primary" style="margin-top:10px;width:100%">
-            ${mine ? 'החלף הגשה (PDF)' : 'הגש עבודה (PDF)'}
+            ${mine ? 'החלף הגשה (PDF / תמונה)' : 'הגש עבודה (PDF / תמונה)'}
           </button>
           <div id="hw-msg-${ex.id}" class="small" style="margin-top:6px"></div>
         </form>`;
@@ -628,12 +714,42 @@
     if (mine) {
       feedbackHtml += `<div class="alert alert-info small" style="margin-top:12px">הגשה שמורה מתאריך ${N.fmtDateTime(mine.uploaded_at)}.</div>`;
       if (!mine.released) {
-        feedbackHtml += `<p class="muted small">המשוב הייעוצי טרם פורסם על ידי המרצה.</p>`;
+        feedbackHtml += `<p class="muted small">הבדיקה והציונים טרם פורסמו על ידי המרצה.</p>`;
       } else {
-        feedbackHtml += `<div class="alert alert-success small"><strong>משוב ייעוצי (לא ציון וללא דירוג):</strong> נועד לעזור לך ללמוד מטעויות ולהשתפר.</div>`;
+        if (mine.peer_stats) {
+          feedbackHtml += `<div class="row" style="margin-bottom:8px">
+            <span class="badge">ממוצע כיתה: ${N.esc(mine.peer_stats.class_average)}</span>
+            <span class="badge">ציון שיא: ${N.esc(mine.peer_stats.highest_score)}</span>
+          </div>`;
+        }
         if (mine.review) {
-          feedbackHtml += `<p><strong>סיכום:</strong> ${N.esc(mine.review.summary)}</p>`;
-          feedbackHtml += mine.review.criteria.map(c => {
+          const rev = mine.review;
+          feedbackHtml += `<div class="alert alert-success small">
+            <strong>ציון: ${N.esc(rev.score ?? '—')} / 100</strong>
+            ${rev.rank ? ` · <strong>דירוג: מקום ${N.esc(rev.rank)} מתוך ${N.esc(rev.total_reviewed || '')}</strong>` : ''}
+          </div>`;
+          feedbackHtml += `<p><strong>סיכום:</strong> ${N.esc(rev.summary)}</p>`;
+          if (rev.peer_comparison_paragraph) {
+            feedbackHtml += `<div class="alert alert-info small">
+              <strong>השוואה לפתרונות הכיתה (ממוצע ומובילים):</strong>
+              <div style="white-space:pre-wrap;margin-top:4px">${N.esc(rev.peer_comparison_paragraph)}</div>
+            </div>`;
+          }
+          if (rev.comparison_table && rev.comparison_table.length) {
+            feedbackHtml += `<div class="table-wrap" style="margin:10px 0">
+              <table>
+                <thead><tr><th>היבט</th><th>הפתרון שלך</th><th>ממוצע כיתתי</th><th>הפתרון המוביל</th></tr></thead>
+                <tbody>${rev.comparison_table.map(row => `
+                  <tr>
+                    <td><strong>${N.esc(row.aspect)}</strong></td>
+                    <td>${N.esc(row.student_solution)}</td>
+                    <td>${N.esc(row.class_average)}</td>
+                    <td>${N.esc(row.best_solution)}</td>
+                  </tr>`).join('')}</tbody>
+              </table>
+            </div>`;
+          }
+          feedbackHtml += rev.criteria.map(c => {
             const st = STATUS_HE[c.status] || STATUS_HE.partial;
             return `<div style="padding:10px;border:1px solid var(--border);border-radius:10px;margin-bottom:8px">
               <div class="between"><strong>${N.esc(c.criterion)}</strong><span class="badge ${st.cls}">${st.text}</span></div>
@@ -642,14 +758,7 @@
             </div>`;
           }).join('');
         } else {
-          feedbackHtml += `<p class="muted small">המשוב האישי הוסתר או לא זמין, אך דפוסי הכיתה זמינים מטה.</p>`;
-        }
-        if (mine.patterns && mine.patterns.length) {
-          feedbackHtml += `<h4 style="margin:12px 0 6px">דפוסי הכיתה לפי קריטריונים</h4>` + mine.patterns.map(p => `
-            <div style="padding:8px 10px;background:var(--surface-2);border-radius:8px;margin-bottom:6px" class="small">
-              <strong>${N.esc(p.criterion)}:</strong> ${N.esc(p.headline)}
-              ${p.pattern ? `<div class="muted" style="margin-top:2px">${N.esc(p.pattern)}</div>` : ''}
-            </div>`).join('');
+          feedbackHtml += `<p class="muted small">המשוב האישי הוסתר או אינו זמין.</p>`;
         }
       }
     }
@@ -693,7 +802,7 @@
     fd.append('receipt', N.getReceipt(exId));
     fd.append('file', file);
     msg.style.color = 'var(--muted)';
-    msg.textContent = 'מעלה קובץ...';
+    msg.textContent = 'מעלה ומחלץ טקסט (כולל OCR)...';
     try {
       const res = await N.api(`/api/exercises/${exId}/submission`, { method: 'POST', body: fd });
       N.setReceipt(exId, res.receipt);
@@ -704,11 +813,35 @@
     }
   }
 
+  async function warmLessonsCache() {
+    if (!navigator.onLine) return;
+    try {
+      const lessons = await N.api('/api/student/lessons');
+      saveLessonCache(LS_LESSONS_CACHE, lessons);
+      if (lessons.length) {
+        const latest = await N.api(`/api/student/lessons/${lessons[0].id}`);
+        saveLessonCache(`${LS_LESSONS_CACHE}_${lessons[0].id}`, latest);
+      }
+    } catch {}
+  }
+
   // ---------- Init ----------
   async function init() {
     renderChip();
+    if (Off) {
+      await Off.init();
+      window.addEventListener('nochach:offline-changed', () => {
+        updateOfflineBanner();
+        if (activeTab === 'lessons') {
+          const sel = $('past-lesson-select');
+          if (sel && sel.value) renderPastLessonDetail(Number(sel.value));
+        }
+      });
+      await updateOfflineBanner();
+    }
     await handleQrQuery();
     await pollStudentLive();
+    warmLessonsCache();
     setInterval(() => {
       if (activeTab === 'live') pollStudentLive();
     }, 1500);

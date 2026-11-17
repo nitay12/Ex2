@@ -182,7 +182,8 @@ def student_live(ctx: Ctx = Depends(get_ctx), x_lesson_token: str | None = Heade
         if poll:
             mine = ctx.db.one("SELECT choice, confidence FROM poll_answers WHERE poll_id=? AND token=?",
                               (poll["id"], token))
-            out["poll"] = {"id": poll["id"], "question": poll["question"], "round": poll["round"],
+            out["poll"] = {"id": poll["id"], "question": poll["question"],
+                           "options": loads(poll["options_json"], {}), "round": poll["round"],
                            "my_choice": mine["choice"] if mine else None,
                            "my_confidence": mine["confidence"] if mine else None}
         else:

@@ -76,20 +76,20 @@
     const canStart = !ex.open && (ex.review_status === 'none' || ex.review_status === 'failed');
     const canRelease = ex.review_status === 'done';
 
-    const patternsHtml = (ex.patterns || []).length ? `
+    const ps = ex.peer_stats;
+    const statsHtml = ps ? `
       <div class="card">
-        <h3>דפוסי הכיתה לפי קריטריונים</h3>
-        ${ex.patterns.map((p, idx) => `
-          <div style="margin-bottom:10px;padding:10px;border:1px solid var(--border);border-radius:10px">
-            <div><strong>${N.esc(p.criterion)}</strong> — ${N.esc(p.headline)}</div>
-            <label class="small">תיאור הדפוס הנפוץ (ניתן לעריכה):</label>
-            <input type="text" data-pat-idx="${idx}" data-pat-crit="${N.esc(p.criterion)}" value="${N.esc(p.pattern || '')}">
-          </div>`).join('')}
-        <button type="button" id="btn-save-patterns" class="btn btn-sm btn-primary">שמור דפוסים</button>
+        <h3>סטטיסטיקת הכיתה והשוואת עמיתים</h3>
+        <div class="row">
+          <span class="badge badge-primary">ממוצע כיתתי: <strong>${N.esc(ps.class_average)}</strong></span>
+          <span class="badge badge-success">ציון שיא: <strong>${N.esc(ps.highest_score)}</strong></span>
+          <span class="badge">מינימום: <strong>${N.esc(ps.lowest_score)}</strong></span>
+          <span class="badge">נבדקו: <strong>${N.esc(ps.total_reviewed)}</strong></span>
+        </div>
       </div>` : '';
 
     const subsHtml = (ex.submissions || []).length ? ex.submissions.map(s => {
-      const pdfLink = N.linkWithKey(`/api/lecturer/submissions/${s.id}/file`);
+      const fileLink = N.linkWithKey(`/api/lecturer/submissions/${s.id}/file`);
       let revHtml = '<p class="small muted">טרם נבדק.</p>';
       if (s.review) {
         if (s.review.error) {
@@ -100,9 +100,36 @@
               </button>
             </div>`;
         } else {
+          const cmpRows = (s.review.comparison_table || []).map(row => `
+            <tr>
+              <td><strong>${N.esc(row.aspect)}</strong></td>
+              <td>${N.esc(row.student_solution)}</td>
+              <td>${N.esc(row.class_average)}</td>
+              <td>${N.esc(row.best_solution)}</td>
+            </tr>`).join('');
+          const cmpTableHtml = cmpRows ? `
+            <div class="table-wrap" style="margin-top:8px">
+              <table>
+                <thead><tr><th>היבט</th><th>פתרון הסטודנט</th><th>ממוצע כיתתי</th><th>הפתרון הטוב בכיתה</th></tr></thead>
+                <tbody>${cmpRows}</tbody>
+              </table>
+            </div>` : '';
           revHtml = `
+            <div class="row" style="margin:8px 0">
+              <span class="badge badge-primary">ציון: <strong>${N.esc(s.review.score ?? '—')}</strong> / 100</span>
+              ${s.review.rank ? `<span class="badge">דירוג: <strong>${N.esc(s.review.rank)}</strong> מתוך ${N.esc(s.review.total_reviewed || '')}</span>` : ''}
+            </div>
+            <div class="grid-2">
+              <div>
+                <label class="small">ציון (0–100):</label>
+                <input type="number" min="0" max="100" step="0.5" id="sub-score-${s.id}" value="${N.esc(s.review.score ?? '')}">
+              </div>
+            </div>
             <label class="small">סיכום כללי:</label>
             <textarea id="sub-sum-${s.id}" style="min-height:56px">${N.esc(s.review.summary || '')}</textarea>
+            <label class="small">פסקת השוואה לממוצע ולפתרונות המובילים בכיתה:</label>
+            <textarea id="sub-cmp-${s.id}" style="min-height:68px">${N.esc(s.review.peer_comparison_paragraph || '')}</textarea>
+            ${cmpTableHtml}
             ${(s.review.criteria || []).map((c, ci) => `
               <div style="padding:8px;background:var(--surface-2);border-radius:8px;margin-top:8px">
                 <div class="between">
@@ -135,7 +162,7 @@
           </div>
           <div class="row">
             <span class="small muted">${N.fmtDateTime(s.uploaded_at)}</span>
-            <a class="btn btn-sm" target="_blank" rel="noopener" href="${pdfLink}">פתח PDF</a>
+            <a class="btn btn-sm" target="_blank" rel="noopener" href="${fileLink}">פתח הגשה</a>
           </div>
         </div>
         ${revHtml}
@@ -151,16 +178,16 @@
           </div>
           <div class="row">
             <button type="button" id="btn-run-review" class="btn btn-primary" ${canStart ? '' : 'disabled'}>
-              ${ex.open ? 'הבדיקה תיפתח לאחר הדדליין' : 'התחל בדיקת AI (אנונימית)'}
+              ${ex.open ? 'הבדיקה תיפתח לאחר הדדליין' : 'התחל בדיקת AI (אנונימית + OCR)'}
             </button>
             <button type="button" id="btn-release" class="btn ${ex.released ? '' : 'btn-success'}" ${canRelease ? '' : 'disabled'}>
-              ${ex.released ? 'בטל שחרור' : 'שחרר משוב ייעוצי לסטודנטים'}
+              ${ex.released ? 'בטל שחרור' : 'שחרר משוב וציונים לסטודנטים'}
             </button>
           </div>
         </div>
         ${ex.review_error ? `<div class="alert alert-warn small" style="margin-top:8px">${N.esc(ex.review_error)}</div>` : ''}
       </div>
-      ${patternsHtml}
+      ${statsHtml}
       <h3>סקירת כל ההגשות</h3>
       ${subsHtml}
     `;
@@ -182,22 +209,6 @@
       } catch (err) { alert(err.message); }
     });
 
-    const savePat = $('btn-save-patterns');
-    if (savePat) {
-      savePat.addEventListener('click', async () => {
-        const patterns = Array.from(wrap.querySelectorAll('[data-pat-crit]')).map(inp => ({
-          criterion: inp.dataset.patCrit,
-          pattern: inp.value,
-        }));
-        await N.api(`/api/lecturer/exercises/${ex.id}/patterns`, {
-          lecturerKey: key,
-          method: 'PUT',
-          json: { patterns },
-        });
-        await loadExerciseDetail(ex.id);
-      });
-    }
-
     wrap.querySelectorAll('[data-save-sub]').forEach(btn => {
       btn.addEventListener('click', async () => {
         const sid = Number(btn.dataset.saveSub);
@@ -208,10 +219,19 @@
           comment: $(`sub-cmt-${sid}-${ci}`).value,
           suggestion: $(`sub-sug-${sid}-${ci}`).value,
         }));
+        const scoreVal = Number($(`sub-score-${sid}`).value);
         await N.api(`/api/lecturer/submissions/${sid}/review`, {
           lecturerKey: key,
           method: 'PUT',
-          json: { review: { summary: $(`sub-sum-${sid}`).value, criteria } },
+          json: {
+            review: {
+              score: Number.isFinite(scoreVal) ? scoreVal : sub.review.score,
+              summary: $(`sub-sum-${sid}`).value,
+              peer_comparison_paragraph: $(`sub-cmp-${sid}`).value,
+              comparison_table: sub.review.comparison_table || [],
+              criteria,
+            },
+          },
         });
         await loadExerciseDetail(ex.id);
       });

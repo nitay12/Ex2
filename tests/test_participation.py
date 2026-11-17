@@ -78,6 +78,28 @@ def test_ask_again_shows_rounds_side_by_side(env):
     assert rounds[1]["question"] == "Q"
 
 
+def test_poll_custom_options_broadcast_to_students_and_projector(env):
+    lesson = env.start()
+    t = env.token(1)
+    poll = env.client.post(
+        f"/api/lecturer/lessons/{lesson['id']}/polls",
+        headers=env.lh,
+        json={"question": "הבנתם?", "options": {"A": "כן", "B": "לא", "C": "חלקית"}},
+    ).json()
+    pid = poll["current_id"]
+    student_poll = env.client.get("/api/student/live", headers=t).json()["poll"]
+    assert student_poll["options"] == {"A": "כן", "B": "לא", "C": "חלקית"}
+
+    env.client.post(f"/api/polls/{pid}/answer", headers=t, json={"choice": "A"})
+    env.client.post(f"/api/lecturer/polls/{pid}/reveal", headers=env.lh, json={"revealed": True})
+    proj = env.client.get("/api/projector/state", headers=env.lh).json()
+    assert proj["poll"]["options"] == {"A": "כן", "B": "לא", "C": "חלקית"}
+    assert proj["poll"]["rounds"][0]["options"] == {"A": "כן", "B": "לא", "C": "חלקית"}
+
+    again = env.client.post(f"/api/lecturer/polls/{pid}/again", headers=env.lh).json()
+    assert again["rounds"][1]["options"] == {"A": "כן", "B": "לא", "C": "חלקית"}
+
+
 # ------------------------------------------------------------ reactions
 
 def test_reactions_are_percent_of_checked_in_over_last_minute(env):
@@ -211,16 +233,46 @@ def test_questions_are_anonymous(env):
 
 # ------------------------------------------------------------- comments
 
-def test_comments_open_after_lesson_until_next_lesson(env):
+def test_comments_stay_open_across_lessons_and_accept_checked_in_student_id(env):
+    from conftest import make_id
+
     lesson = env.start("א")
     t = env.token(1)
     assert env.client.post(f"/api/lessons/{lesson['id']}/comments", headers=t, json={"text": "תוך כדי"}).status_code == 200
     env.end(lesson["id"])
     env.clock.advance(3600 * 24)
     assert env.client.post(f"/api/lessons/{lesson['id']}/comments", headers=t, json={"text": "אחרי"}).status_code == 200
+
+    # Starting a new lesson MUST NOT close past-lesson comments
+    env.start("ב")
     page = env.client.get(f"/api/student/lessons/{lesson['id']}").json()
     assert page["comments_open"] is True
-    env.start("ב")
-    assert env.client.post(f"/api/lessons/{lesson['id']}/comments", headers=t, json={"text": "מאוחר"}).status_code == 409
+    assert env.client.post(f"/api/lessons/{lesson['id']}/comments", headers=t, json={"text": "גם אחרי שיעור ב"}).status_code == 200
+
+    # Offline/delayed sync works with checked-in student_id even without lesson token (and deduplicates client_id)
+    sid1 = make_id(10000001)
+    sid_absent = make_id(10000099)
+    r1 = env.client.post(
+        f"/api/lessons/{lesson['id']}/comments",
+        json={"text": "הערה מסונכרנת אופליין", "student_id": sid1, "client_id": "offline-uuid-1"},
+    )
+    assert r1.status_code == 200 and r1.json()["deduplicated"] is False
+    r_dup = env.client.post(
+        f"/api/lessons/{lesson['id']}/comments",
+        json={"text": "הערה מסונכרנת אופליין", "student_id": sid1, "client_id": "offline-uuid-1"},
+    )
+    assert r_dup.status_code == 200 and r_dup.json()["deduplicated"] is True
+
+    # Student who did NOT check into lesson 1 is rejected; invalid ID is 422
+    assert env.client.post(
+        f"/api/lessons/{lesson['id']}/comments",
+        json={"text": "לא הייתי", "student_id": sid_absent},
+    ).status_code == 403
+    assert env.client.post(
+        f"/api/lessons/{lesson['id']}/comments",
+        json={"text": "לא תקין", "student_id": "123"},
+    ).status_code == 422
+
     comments = env.client.get(f"/api/lecturer/lessons/{lesson['id']}/comments", headers=env.lh).json()
-    assert [c["text"] for c in comments] == ["תוך כדי", "אחרי"]
+    assert [c["text"] for c in comments] == ["תוך כדי", "אחרי", "גם אחרי שיעור ב", "הערה מסונכרנת אופליין"]
+    assert all(sid1 not in str(c) for c in comments)

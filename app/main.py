@@ -15,6 +15,7 @@ from .clock import Clock
 from .config import Settings
 from .context import Ctx
 from .db import Database
+from .media import FFmpegMediaProcessor, MediaProcessor
 from .routes import checkin, export, homework, interact, lessons, projector, report
 
 STATIC = Path(__file__).parent / "static"
@@ -30,13 +31,16 @@ PAGES = {
 
 
 def create_app(settings: Settings | None = None, clock: Clock | None = None,
-               llm: LLM | None = None, transcriber: Transcriber | None = None) -> FastAPI:
+               llm: LLM | None = None, transcriber: Transcriber | None = None,
+               media: MediaProcessor | None = None, ocr=None) -> FastAPI:
     settings = settings or Settings.from_env()
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     settings.upload_dir.mkdir(parents=True, exist_ok=True)
     ctx = Ctx(settings=settings, db=Database(settings.db_path), clock=clock or Clock(),
               llm=llm or OpenAICompatibleLLM.from_env(),
-              transcriber=transcriber or OpenAICompatibleTranscriber.from_env())
+              transcriber=transcriber or OpenAICompatibleTranscriber.from_env(),
+              media=media or FFmpegMediaProcessor(),
+              ocr=ocr)
 
     @asynccontextmanager
     async def lifespan(_app):
@@ -59,6 +63,14 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None,
 
     for path, name in PAGES.items():
         app.add_api_route(path, page(name), methods=["GET"], include_in_schema=False)
+
+    @app.get("/sw.js", include_in_schema=False)
+    def service_worker():
+        return FileResponse(
+            STATIC / "sw.js",
+            media_type="application/javascript",
+            headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"},
+        )
 
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
 

@@ -1,7 +1,7 @@
 """Read models shared by the lecturer dashboard, student page, projector and report."""
 from __future__ import annotations
 
-from .context import Ctx, checked_in_count, lesson_topics, pct
+from .context import Ctx, checked_in_count, lesson_topics, loads, pct
 
 CHOICES = ("A", "B", "C", "D")
 CONFIDENCE = ("guess", "fairly", "sure")
@@ -20,6 +20,7 @@ def poll_results(ctx: Ctx, poll: dict) -> dict:
         "root_id": poll["root_id"],
         "round": poll["round"],
         "question": poll["question"],
+        "options": loads(poll["options_json"], {}),
         "open": poll["closed_at"] is None,
         "revealed": bool(poll["revealed"]),
         "total": len(rows),

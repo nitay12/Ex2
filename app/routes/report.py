@@ -3,6 +3,8 @@ work, the reaction timeline, draft answers, focused topic summaries, and the
 student-facing lesson pages."""
 from __future__ import annotations
 
+from pathlib import Path
+
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
@@ -98,7 +100,10 @@ def process_report(ctx: Ctx, lesson_id: int) -> None:
     text = ""
     if lesson["recording_path"]:
         try:
-            transcript = ctx.transcriber.transcribe(lesson["recording_path"])
+            transcript = ctx.media.transcribe_recording(
+                Path(lesson["recording_path"]),
+                ctx.transcriber.transcribe,
+            )
             segments = transcript.get("segments") or []
             text = transcript.get("text") or " ".join(s["text"] for s in segments)
             ctx.db.execute("UPDATE lessons SET transcript_json=? WHERE id=?", (dumps(transcript), lesson_id))
