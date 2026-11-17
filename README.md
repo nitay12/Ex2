@@ -7,7 +7,7 @@ Large university lectures suffer from slow, cheat-prone attendance sheets, silen
 
 **נוכח ("Present")** solves this end-to-end with a **KISS** web application (no app install, no student accounts, no Moodle/Zoom/portal integration, ready for a 10-minute live demo):
 
-- **Auto Attendance, YOLO Photo Cross-Check & Spreadsheets:** The lecturer laptop broadcasts a 30 s rotating 6-digit TOTP code as near-ultrasonic MFSK tones (`18 kHz`, auto-shifting to `16 kHz` on `>40%` errors/flags). Student phones tap **"אני כאן"** (`AnalyserNode`, zero recording) or scan a 5 s rotating **QR fallback** (`/projector`). Lecturers can also upload a classroom photo for privacy-first **YOLOv8 Nano (`yolov8n.pt`) generic person counting** (no facial recognition), flagging discrepancies `> 20%` vs digital check-ins, monitor flags/Wi-Fi, and export **online tables**, **CSV (UTF-8 BOM)**, and multi-sheet **RTL XLSX** workbooks.
+- **Auto Attendance, Class Roster Import, YOLO Photo Cross-Check & Spreadsheets:** The lecturer laptop broadcasts a 30 s rotating 6-digit TOTP code as near-ultrasonic MFSK tones (`18 kHz`, auto-shifting to `16 kHz` on `>40%` errors/flags). Student phones tap **"אני כאן"** (`AnalyserNode`, zero recording) or scan a 5 s rotating **QR fallback** (`/projector`). Lecturers can optionally **upload a CSV or Excel (`.xlsx`) class roster** at lesson start or mid-lesson to auto-set `expected_count`, see present vs missing students live, and include `absent` rows in exports; verify campus Wi-Fi IP ranges (`NOCHACH_CAMPUS_NETWORKS`); upload a classroom photo for privacy-first **YOLOv8 Nano (`yolov8n.pt`) generic person counting** (no facial recognition), flagging discrepancies `> 20%` vs digital check-ins; and export **online tables**, **CSV (UTF-8 BOM)**, and multi-sheet **RTL XLSX** workbooks.
 - **Real-Time & Offline Comments (`Service Worker` + `IndexedDB`):** Checked-in students send live polls, reactions, topic confusion signals, and anonymous questions (with instant private LLM clarifications). Comments remain open permanently across subsequent classes, accept a verified checked-in `student_id` or session token without storing PII, and **auto-queue in IndexedDB via `/sw.js`** when offline to auto-sync on reconnect.
 - **KISS Custom Polls:** Lecturers type optional custom text labels for options `A–D` (or open with one click for verbal options) and broadcast them directly to student phones and `/projector`.
 - **ML Class Video Summary (`FFmpeg` + Whisper):** Uploading recorded video (`mp4`/`webm`) or audio triggers background **`ffmpeg-python`** extraction & compression to lightweight MP3, splitting into chunks **strictly ONLY if `> 25 MB`**, then unifying transcripts, LLM Hebrew summary, reaction timeline peaks, and draft Q&A.
@@ -73,7 +73,7 @@ WARNING:  Lecturer link (keep private): http://localhost:8000/lecturer?key=<KEY>
 | `/` | Student | One-time ID/name setup, sound & QR check-in, custom KISS polls, reactions, topic confusion, Q&A, offline SW+IndexedDB comments, past lessons, PDF/image homework & peer comparison |
 | `/sw.js` | Browser | Service Worker caching shell + past lessons and replaying IndexedDB offline comment queue |
 | `/diag` | Student | Hidden diagnostics page with dual-band signal meter (`high` / `low`), SNR, sample rate, decoded frames |
-| `/lecturer?key=<KEY>` | Lecturer | Lesson controls, live broadcast, Next Topic, attendance monitor & CSV/XLSX export, QR/band toggles, custom-option polls, grouped questions, comments |
+| `/lecturer?key=<KEY>` | Lecturer | Lesson controls, CSV/XLSX roster import & missing-student tracking, YOLO photo headcount, live broadcast, Next Topic, attendance monitor (`#cnt-wifi`, flags) & CSV/XLSX export, QR/band toggles, custom-option polls, grouped questions, comments |
 | `/lecturer/report?key=<KEY>&lesson=<ID>` | Lecturer | Video/audio + PDF slides upload, FFmpeg + Whisper summary, media player synced to reaction peaks, draft Q&A & topic summaries |
 | `/lecturer/homework?key=<KEY>` | Lecturer | Create exercises, OCR upload inspection, run anonymised LLM review + explicit peer comparison & rankings, edit/hide, release |
 | `/projector?key=<KEY>` | Projector | Public screen showing only rotating QR fallback or revealed custom-option polls |
@@ -87,7 +87,37 @@ WARNING:  Lecturer link (keep private): http://localhost:8000/lecturer?key=<KEY>
 pytest -v                                  # Linux/macOS
 ```
 
-84 automated tests run via HTTP API + unit seams with fresh SQLite databases, `FakeClock`, and injectable adapters (`FakeLLM`, `FakeTranscriber`, `PassthroughMediaProcessor`, `FakeDetector`, mock OCR).
+86 automated tests run via HTTP API + unit seams with fresh SQLite databases, `FakeClock`, and injectable adapters (`FakeLLM`, `FakeTranscriber`, `PassthroughMediaProcessor`, `FakeDetector`, mock OCR).
+
+---
+
+## Implemented Enhancements & Recent Changes
+
+The following enhancements have been implemented and verified across the application, tests, and documentation:
+
+1. **CSV / Excel (`.xlsx`) Class Roster Import & Absent Tracking (`app/files.py`, `app/live.py`, `app/routes/lessons.py`, `app/routes/export.py`):**
+   - Lecturers can upload a class list before starting a lesson (`#f-roster-file`) or at any time via `POST /api/lecturer/lessons/{lesson_id}/roster` (and clear it with `DELETE`).
+   - [`parse_roster_upload`](app/files.py) supports `.csv` (UTF-8-BOM / UTF-8 / CP1255 / Latin-1, comma / semicolon / tab delimiters) and `.xlsx` (`openpyxl`), recognizing Hebrew and English columns (`ת״ז` / `Student ID`, `שם מלא` / `Name`, or separate `First Name` + `Last Name`) as well as headerless/ID-less name lists.
+   - Automatically updates `lessons.expected_count`, computes live present vs missing students via [`match_lesson_roster`](app/live.py), and appends unmatched students as `absent` rows in exported CSV and XLSX spreadsheets without breaking existing columns (`ADR-0002` amended).
+2. **Privacy-First Classroom Photo Headcount (`app/vision.py`):**
+   - Added [`YOLOPersonDetector`](app/vision.py) (`ultralytics` YOLOv8 Nano `yolov8n.pt` + OpenCV) counting generic COCO `class 0` (`"person"`) bounding boxes on uploaded classroom images with zero facial recognition and no stored photos.
+   - Triggers a visual discrepancy warning on `/lecturer` whenever the photo headcount differs by `> 20%` from digital check-ins.
+3. **Windows Local Environment Setup Script (`setup_windows_env.ps1`, `app/config.py`):**
+   - Automatically downloads standalone `ffmpeg.exe`, `ffprobe.exe`, `tesseract.exe`, and Hebrew OCR data (`heb.traineddata`) into `./bin/` and adds `./bin/` to `PATH` (auto-registered at Python startup by [`register_local_bin`](app/config.py)).
+4. **Campus Wi-Fi IP Range Verification (`app/context.py`, `app/routes/checkin.py`, `app/routes/lessons.py`):**
+   - Configurable CIDR network ranges (`NOCHACH_CAMPUS_NETWORKS`) mark campus check-ins and suppress `late_code` false flags while still allowing off-campus check-ins to be flagged rather than rejected.
+5. **Real-Time & Offline Comments via Service Worker + IndexedDB (`app/static/sw.js`, `app/static/offline.js`, `app/routes/interact.py`):**
+   - Students can write comments while offline; `/sw.js` (`Service-Worker-Allowed: /`) and [`NochachOffline`](app/static/offline.js) (`nochach_offline` IndexedDB store) auto-queue entries and sync them on reconnect (`client_id` idempotency).
+   - Past-lesson comment threads remain permanently open even after subsequent lessons start, accepting either a session token or a checked-in `student_id` without storing PII (`ADR-0003` amended).
+6. **On-the-Spot Custom-Option KISS Polls (`app/routes/interact.py`, `app/routes/projector.py`):**
+   - Lecturers can enter custom labels for options `A–D`, pushed in real time to student phones and `/projector` alongside answer counts.
+7. **Background Video Audio Compression & Conditional `> 25 MB` Chunking (`app/media.py`, `app/routes/report.py`):**
+   - [`FFmpegMediaProcessor`](app/media.py) extracts & compresses uploaded video/audio into mono `16 kHz / 32k` MP3s via `ffmpeg-python`, runs `ffmpeg.probe` and splits into sequential chunks **strictly only when `> 25 MB`**, then unifies segments with shifted timestamps for Hebrew LLM summarization.
+8. **OCR Homework Ingestion & Explicit LLM Peer Comparison (`app/files.py`, `app/routes/homework.py`, `app/adapters/llm.py`):**
+   - Extracts text from digital PDFs (`pypdf`), scanned PDFs (`PyMuPDF` + `pytesseract`), and `.png`/`.jpg` images with `heb+eng` OCR fallback.
+   - Anonymises peer submissions (`[הוסר]`) and outputs numeric scores (`0–100`), competition class rankings, `peer_comparison_paragraph`, and `comparison_table` alongside criteria feedback (`ADR-0005` amended).
+9. **Complete Software Engineering Documentation (`docs/`):**
+   - Added and synchronized SoW, SRS, Technical Tools Report, Use Cases, Architecture & Mermaid UML Diagrams, Testing Strategy, Conclusion & Demo Script, System Design, Domain Glossary, and ADRs.
 
 ---
 

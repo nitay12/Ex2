@@ -50,9 +50,9 @@
 ### UC-L1: Conduct Lesson, Manage Attendance & Export Spreadsheets
 - **Actor:** Lecturer
 - **Main Flow:**
-  1. Open private link `/lecturer?key=<KEY>`, fill title, expected student count, duration, and topics, then click **"התחל שיעור"**.
+  1. Open private link `/lecturer?key=<KEY>`, fill title, expected student count (or attach an optional **CSV / XLSX student roster**), duration, and topics, then click **"התחל שיעור"**.
   2. Laptop plays MFSK audio; `/projector` displays safe public QR/poll screen.
-  3. Lecturer tracks live count vs expected missing count, flags (`late_code`, `shared_device`), optionally uploads a classroom photo for privacy-first **YOLOv8 person-box counting** (`> 20%` discrepancy warning), and exports online live table or offline **CSV** / multi-sheet RTL **XLSX**.
+  3. Lecturer tracks live count vs expected missing count, flags (`late_code`, `shared_device`), views missing students from any imported roster (or uploads/clears a CSV/XLSX list mid-lesson), optionally uploads a classroom photo for privacy-first **YOLOv8 person-box counting** (`> 20%` discrepancy warning), and exports online live table or offline **CSV** / multi-sheet RTL **XLSX** (including `absent` rows when a roster is loaded).
 
 ### UC-L2: Launch On-the-Spot KISS Poll with Custom Answer Texts
 - **Actor:** Lecturer

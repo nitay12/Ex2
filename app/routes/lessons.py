@@ -9,9 +9,9 @@ from pydantic import BaseModel, Field
 
 from .. import totp
 from ..context import (Ctx, attendance_open, checked_in_count, current_lesson, final_qr_active,
-                       get_lesson, loads, planned_end, qr_visible, require_lecturer)
-from ..files import read_image_upload
-from ..live import latest_poll, poll_rounds, reaction_stats, topic_stats
+                       get_lesson, loads, normalize_student_id, planned_end, qr_visible, require_lecturer)
+from ..files import parse_roster_upload, read_image_upload
+from ..live import latest_poll, match_lesson_roster, poll_rounds, reaction_stats, topic_stats
 from ..vision import DetectorError
 
 router = APIRouter(prefix="/api/lecturer")
@@ -212,6 +212,8 @@ def attendance_block(ctx: Ctx, lesson: dict) -> dict:
             lesson.get("photo_at"),
             ctx.settings.photo_discrepancy_ratio,
         )
+    roster = ctx.db.all("SELECT student_id, name FROM lesson_roster WHERE lesson_id=? ORDER BY id", (lesson["id"],))
+    roster_info = match_lesson_roster(roster, rows) if roster else None
     return {
         "count": count,
         "expected": expected,
@@ -224,6 +226,9 @@ def attendance_block(ctx: Ctx, lesson: dict) -> dict:
         "flags": [{"student_id": r["student_id"], "name": r["name"], "at": r["at"],
                    "method": r["method"], "reasons": loads(r["flags"], [])} for r in flagged],
         "photo_check": photo_check,
+        "roster_total": roster_info["total"] if roster_info else 0,
+        "roster_present": len(roster_info["present"]) if roster_info else 0,
+        "roster_missing": roster_info["missing"] if roster_info else [],
     }
 
 
@@ -274,3 +279,39 @@ def count_attendance_from_photo(
     out["confidence_avg"] = result.get("confidence_avg")
     out["model"] = result.get("model")
     return out
+
+
+@router.post("/lessons/{lesson_id}/roster")
+def upload_lesson_roster(
+    lesson_id: int,
+    file: UploadFile = File(...),
+    ctx: Ctx = Depends(require_lecturer),
+):
+    """Import a CSV or XLSX student roster to update expected count and track missing students."""
+    get_lesson(ctx, lesson_id)
+    entries = parse_roster_upload(file, normalize_student_id, ctx.settings.max_pdf_mb)
+    now = ctx.now()
+    with ctx.db.tx() as c:
+        c.execute("DELETE FROM lesson_roster WHERE lesson_id=?", (lesson_id,))
+        for item in entries:
+            c.execute(
+                "INSERT INTO lesson_roster (lesson_id, student_id, name, added_at) VALUES (?,?,?,?)",
+                (lesson_id, item["student_id"], item["name"], now),
+            )
+        c.execute("UPDATE lessons SET expected_count=? WHERE id=?", (len(entries), lesson_id))
+    updated = get_lesson(ctx, lesson_id)
+    return {
+        "lesson_id": lesson_id,
+        "count": len(entries),
+        "expected_count": updated["expected_count"],
+        "students": entries,
+        "attendance": attendance_block(ctx, updated),
+    }
+
+
+@router.delete("/lessons/{lesson_id}/roster")
+def clear_lesson_roster(lesson_id: int, ctx: Ctx = Depends(require_lecturer)):
+    """Remove the imported roster for a lesson."""
+    get_lesson(ctx, lesson_id)
+    ctx.db.execute("DELETE FROM lesson_roster WHERE lesson_id=?", (lesson_id,))
+    return {"cleared": True, "lesson_id": lesson_id}

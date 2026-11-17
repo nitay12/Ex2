@@ -84,3 +84,25 @@ def topic_stats(ctx: Ctx, lesson_id: int, token: str | None = None) -> list[dict
                 "SELECT 1 FROM topic_confusion WHERE topic_id=? AND token=?", (t["id"], token)))
         out.append(item)
     return out
+
+
+def _norm_name(name: str) -> str:
+    return " ".join((name or "").split()).lower()
+
+
+def match_lesson_roster(roster: list[dict], checkins: list[dict]) -> dict:
+    """Compare imported lesson roster against checked-in students (matching by ID or name)."""
+    checked_ids = {c["student_id"] for c in checkins if c.get("student_id")}
+    checked_names = {_norm_name(c["name"]) for c in checkins if c.get("name")}
+    present: list[dict] = []
+    missing: list[dict] = []
+    for r in roster:
+        sid = r.get("student_id") or ""
+        norm = _norm_name(r.get("name") or "")
+        is_here = (bool(sid) and sid in checked_ids) or (bool(norm) and norm in checked_names)
+        entry = {"student_id": sid, "name": r["name"]}
+        if is_here:
+            present.append(entry)
+        else:
+            missing.append(entry)
+    return {"total": len(roster), "present": present, "missing": missing}

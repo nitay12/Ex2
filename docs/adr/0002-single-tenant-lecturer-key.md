@@ -1,6 +1,8 @@
 # ADR-0002: Single-Tenant Lecturer Key (No Accounts, No Class List)
 
-**Status:** Accepted
+**Status:** Amended (Optional CSV/XLSX Class Roster Import)
+
+> _Note (per domain docs): Keeps zero student accounts/passwords and no university SSO, while allowing an optional per-lesson CSV/XLSX roster upload to auto-set `expected_count` and list absent students alongside dynamic check-ins._
 
 ## Context
 Setting up university SSO, lecturer accounts, and importing student rosters adds friction and delays adoption in class. The system serves one lecturer and one course per deployment.

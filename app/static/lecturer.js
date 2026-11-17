@@ -46,6 +46,11 @@
         json: { title, expected_count, duration_min, topics },
       });
       currentLessonId = lesson.id;
+      const setupRoster = $('f-roster-file').files[0];
+      if (setupRoster) {
+        await uploadRosterFile(lesson.id, setupRoster);
+        $('f-roster-file').value = '';
+      }
       const b = await N.api('/api/lecturer/broadcast', { lecturerKey: key });
       if (b.active) tx.update(b.code, b.band);
       await tick();
@@ -53,6 +58,61 @@
       tx.stop();
       alert(err.message);
     }
+  });
+
+  async function uploadRosterFile(lessonId, file) {
+    const fd = new FormData();
+    fd.append('file', file);
+    return N.api(`/api/lecturer/lessons/${lessonId}/roster`, {
+      lecturerKey: key,
+      method: 'POST',
+      body: fd,
+    });
+  }
+
+  function renderRoster(A) {
+    const panel = $('roster-panel');
+    if (!A || !A.roster_total) {
+      panel.classList.add('hidden');
+      return;
+    }
+    panel.classList.remove('hidden');
+    const missing = A.roster_missing || [];
+    $('roster-summary').innerHTML = `ברשימה: <strong>${A.roster_total}</strong> · נוכחים: <strong>${A.roster_present}</strong> · חסרים: <strong>${missing.length}</strong>`;
+    $('roster-missing-list').innerHTML = missing.length
+      ? `<strong>טרם סימנו נוכחות (${missing.length}):</strong> ${missing.map(m => N.esc(m.student_id ? `${m.name} (${m.student_id})` : m.name)).join(' · ')}`
+      : '<span style="color:var(--success)">כל התלמידים ברשימה סימנו נוכחות ✓</span>';
+  }
+
+  $('btn-upload-roster').addEventListener('click', async () => {
+    if (!currentLessonId) return;
+    const file = $('roster-file').files[0];
+    const msg = $('roster-msg');
+    msg.classList.remove('hidden');
+    if (!file) {
+      msg.style.color = 'var(--danger)';
+      msg.textContent = 'נא לבחור קובץ CSV או Excel (.xlsx).';
+      return;
+    }
+    msg.style.color = 'var(--muted)';
+    msg.textContent = 'מעלה ומעדכן רשימת תלמידים...';
+    try {
+      const res = await uploadRosterFile(currentLessonId, file);
+      msg.style.color = 'var(--success)';
+      msg.textContent = `הרשימה עודכנה (${res.count} תלמידים) ✓`;
+      $('roster-file').value = '';
+      await tick();
+    } catch (err) {
+      msg.style.color = 'var(--danger)';
+      msg.textContent = `שגיאה בקליטת הקובץ: ${err.message}`;
+    }
+  });
+
+  $('btn-clear-roster').addEventListener('click', async () => {
+    if (!currentLessonId) return;
+    await N.api(`/api/lecturer/lessons/${currentLessonId}/roster`, { lecturerKey: key, method: 'DELETE' });
+    $('roster-msg').classList.add('hidden');
+    await tick();
   });
 
   function renderPhotoCheck(pc) {
@@ -330,6 +390,7 @@
     }
 
     renderPhotoCheck(A.photo_check);
+    renderRoster(A);
 
     $('att-tbody').innerHTML = (attTable.rows || []).map(r => `
       <tr>

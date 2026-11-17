@@ -115,3 +115,5 @@ _Avoid_ mixing it up with the `late_code` flag.
 **Projector view** (`/projector`) – A screen safe to project. It shows only the QR fallback or revealed poll results, never attendance, flags or questions.
 
 **Diagnostics screen** (`/diag`) – A student-side page with a live signal meter for testing whether a phone hears the broadcast and in which band.
+
+**Class roster** – An optional per-lesson student list (`lesson_roster`) imported by the lecturer from a CSV or Excel (`.xlsx`) file (names only or ID + name). Importing a roster updates `expected_count`, lists absent students live, and appends `absent` rows in exported spreadsheets (amending ADR-0002).

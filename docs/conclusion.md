@@ -3,15 +3,15 @@
 ## 1. Results Summary
 We designed, documented, and implemented **נוכח (Nochach)** — an end-to-end, KISS, zero-install web platform covering the **Ex2: Vibe Coding & Deep Designing** requirements:
 
-- **Zero-Install Check-In & Spreadsheets (Main Feature):** Dual-band near-ultrasonic acoustic check-in with automatic >40% band adaptation, campus Wi-Fi IP (`NOCHACH_CAMPUS_NETWORKS`) verification reducing `late_code` false flags, 5 s rotating QR fallback on an isolated `/projector` view, live online attendance sheet, and offline CSV (UTF-8 BOM) / multi-sheet RTL XLSX exports.
+- **Zero-Install Check-In, Class Roster Import & Spreadsheets (Main Feature):** Dual-band near-ultrasonic acoustic check-in with automatic >40% band adaptation, campus Wi-Fi IP (`NOCHACH_CAMPUS_NETWORKS`) verification reducing `late_code` false flags, 5 s rotating QR fallback on `/projector`, optional **CSV / XLSX class roster import** (tracking present vs missing students live and in spreadsheets), privacy-first **YOLO person-box headcount cross-validation**, live online attendance sheet, and offline CSV (UTF-8 BOM) / multi-sheet RTL XLSX exports.
 - **Real-Time & Offline Feedback:** Live reactions (`confused`, `slower`, `example`), topic confusion >30% alerts, anonymous Q&A with instant LLM clarifications, plus offline comment writing via **Service Worker (`/sw.js`) + IndexedDB (`nochach_offline`)** synced automatically across lessons via either session token or checked-in `student_id`.
 - **On-the-Spot Custom KISS Polls:** Custom option labels (`A–D`) pushed live to student phones, repeatable across rounds, and revealable to the projector.
 - **Background Video ML Summarizer:** [`FFmpegMediaProcessor`](../app/media.py) extracts and compresses video into lightweight mono MP3s and applies Whisper chunking **strictly only above 25 MB** before generating Hebrew summaries and clickable timeline peaks.
 - **OCR + LLM Homework Review & Peer Comparison:** Accepts digital PDFs, scanned PDFs (`PyMuPDF`), and images (`Pillow` + `pytesseract`), producing anonymised reviews with numeric scores (`0–100`), class rankings, and explicit peer comparison paragraphs and tables.
 
 ### Quantitative Verification Results
-- **Automated Test Suite (`pytest -v`):** **84 passed** across 7 test suites (`test_attendance`, `test_qr_projector`, `test_participation`, `test_report`, `test_homework`, `test_export`, `test_lessons`) using isolated SQLite databases, `FakeClock`, `FakeLLM`, `FakeTranscriber`, `FakeDetector`, and temporary PNG/PDF/MP4 test fixtures.
-- **Contract & Smoke Check (`verify_app.py`):** **48/48** OpenAPI routes, HTML-JS DOM cross-checks, static asset mounts (`/sw.js`, `/static/offline.js`), and live `uvicorn` `/api/health` startup all passed.
+- **Automated Test Suite (`pytest -v`):** **86 passed** across 7 test suites (`test_attendance`, `test_qr_projector`, `test_participation`, `test_report`, `test_homework`, `test_export`, `test_lessons`) using isolated SQLite databases, `FakeClock`, `FakeLLM`, `FakeTranscriber`, `FakeDetector`, and temporary PNG/PDF/MP4/CSV/XLSX test fixtures.
+- **Contract & Smoke Check (`verify_app.py`):** **49/49** frontend API endpoints matched against **50** FastAPI OpenAPI paths, HTML-JS DOM ID cross-checks, static asset mounts (`/sw.js`, `/static/offline.js`), and live `uvicorn` `/api/health` startup all passed.
 
 ---
 

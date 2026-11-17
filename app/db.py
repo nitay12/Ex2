@@ -185,6 +185,14 @@ CREATE TABLE IF NOT EXISTS submissions (
     edited INTEGER NOT NULL DEFAULT 0,
     UNIQUE (exercise_id, student_id)
 );
+
+CREATE TABLE IF NOT EXISTS lesson_roster (
+    id INTEGER PRIMARY KEY,
+    lesson_id INTEGER NOT NULL REFERENCES lessons(id),
+    student_id TEXT NOT NULL DEFAULT '',
+    name TEXT NOT NULL,
+    added_at REAL NOT NULL
+);
 """
 
 

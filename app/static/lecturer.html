@@ -53,6 +53,9 @@
             <label for="f-topics">נושאי השיעור (אופציונלי, שורה לכל נושא)</label>
             <textarea id="f-topics" placeholder="מבוא&#10;הגדרות בסיס&#10;דוגמה וניתוח סיבוכיות"></textarea>
 
+            <label for="f-roster-file">ייבוא רשימת תלמידים (CSV / Excel, אופציונלי)</label>
+            <input id="f-roster-file" type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+
             <button type="submit" class="btn btn-primary btn-giant" style="margin-top:14px">התחל שיעור והפעל שידור</button>
           </form>
         </div>
@@ -140,6 +143,24 @@
               </div>
             </div>
             <div id="photo-count-box" class="alert small hidden" style="margin:8px 0 0"></div>
+          </div>
+
+          <div style="padding:10px 12px;background:var(--surface-2);border-radius:10px;margin-bottom:12px">
+            <div class="between" style="flex-wrap:wrap;gap:8px">
+              <label for="roster-file" class="small" style="margin:0"><strong>רשימת תלמידים (CSV / Excel):</strong></label>
+              <div class="row">
+                <input id="roster-file" type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="width:auto;max-width:230px;padding:6px">
+                <button type="button" id="btn-upload-roster" class="btn btn-sm btn-primary">עדכן רשימה בשיעור</button>
+              </div>
+            </div>
+            <div id="roster-msg" class="small hidden" style="margin-top:6px"></div>
+            <div id="roster-panel" class="hidden" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border)">
+              <div class="between">
+                <span id="roster-summary" class="small"></span>
+                <button type="button" id="btn-clear-roster" class="btn btn-sm">נקה רשימה</button>
+              </div>
+              <div id="roster-missing-list" class="small muted" style="margin-top:6px"></div>
+            </div>
           </div>
 
           <div class="between" style="margin-bottom:8px">

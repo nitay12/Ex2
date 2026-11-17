@@ -6,9 +6,9 @@
 |---|---|---|
 | **App Entry & Config** | `app/main.py`, `app/server.py`, `app/config.py`, `app/clock.py` | FastAPI app factory, security headers, env settings, injectable clock (`Clock` / `FakeClock`), root `/sw.js` mount |
 | **Core Context & DB** | `app/context.py`, `app/db.py`, `app/totp.py` | Auth dependencies (`require_lecturer`, `require_token`), Israeli ID Luhn-style check, campus IP match, WAL SQLite wrapper + schema migrations, HMAC-SHA1 TOTP |
-| **Media, Vision & OCR** | `app/media.py`, `app/vision.py`, `app/files.py` | `FFmpegMediaProcessor` (extract audio -> compress MP3 -> conditional `> 25 MB` split -> unify), `YOLOPersonDetector` (generic COCO class 0 person counting), `read_image_upload`, `read_assignment_upload`, `PyMuPDF` + `pytesseract` OCR |
+| **Media, Vision & OCR** | `app/media.py`, `app/vision.py`, `app/files.py` | `FFmpegMediaProcessor` (extract audio -> compress MP3 -> conditional `> 25 MB` split -> unify), `YOLOPersonDetector` (generic COCO class 0 person counting), `read_image_upload`, `parse_roster_upload` (CSV/XLSX class lists), `read_assignment_upload`, `PyMuPDF` + `pytesseract` OCR |
 | **External Adapters** | `app/adapters/llm.py`, `app/adapters/transcription.py` | Protocol interfaces (`LLM`, `Transcriber`) + OpenAI-compatible HTTP implementations + `NullLLM`/`NullTranscriber` fallbacks |
-| **API Routers** | `app/routes/{lessons,checkin,interact,report,homework,export,projector}.py`, `app/live.py` | REST endpoints, background report/review pipelines, live read models, CSV/XLSX generators |
+| **API Routers** | `app/routes/{lessons,checkin,interact,report,homework,export,projector}.py`, `app/live.py` | REST endpoints (including `/roster` upload/clear), background report/review pipelines, `match_lesson_roster` live read models, CSV/XLSX generators (with absent roster rows) |
 | **Client PWA & UI** | `app/static/{student,lecturer,projector,report,homework,diag}.html/.js`, `app/static/modem.js`, `app/static/offline.js`, `app/static/sw.js` | Hebrew RTL vanilla JS pages, Web Audio MFSK modem, Service Worker cache + IndexedDB offline comment sync |
 
 ---

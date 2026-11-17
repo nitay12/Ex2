@@ -55,6 +55,7 @@ One process and one SQLite file, with no message broker and no WebSockets (ADR-0
 | `lessons` | title, expected count, planned duration, TOTP `secret` (20 random bytes), start/end, `attendance_closes_at`, `band`, `qr_open`, `photo_count`, `photo_at`, slides/recording/transcript, report status, summary | – |
 | `topics` | per-lesson ordered topics; `auto`, `suggested`, `alert_at`, focused `summary` + `summary_published` | – |
 | `checkins` | student ID (9-digit), name, device ID, time, method, `late`, `flags` (JSON), `signal_db`, band, `wifi`. Unique per (lesson, student) | **yes** |
+| `lesson_roster` | optional lecturer-imported class roster (`student_id`, `name`, `added_at`) from CSV/XLSX to auto-update expected count and track missing students (amended ADR-0002) | **yes** (lecturer only) |
 | `checkin_events` | sound check-in outcomes per band (`ok`, `flagged`, `invalid`, `failed`) for the band switch | device only |
 | `lesson_tokens` | `token`, `lesson_id` – **no identity, no timestamp, `WITHOUT ROWID`** | no |
 | `qr_tickets` | ticket, lesson, expiry, used | no |
@@ -143,6 +144,10 @@ Browsers cannot read the Wi-Fi BSSID or SSID. Instead, the server checks whether
 ### 3.8 Classroom photo cross-validation (YOLO)
 
 On `/lecturer`, the lecturer can upload a classroom photo (`POST /api/lecturer/lessons/{id}/attendance/photo-count`) to cross-check physical headcount without facial recognition or browser webcam streaming (`Permissions-Policy: camera=()` remains disabled). `YOLOPersonDetector` (`app/vision.py`) runs `ultralytics` (`yolov8n.pt`, auto-downloaded on first use) filtering exclusively on COCO class `0` (`"person"`), discards the photo from memory without storing faces, saves `photo_count` and `photo_at` on `lessons`, and flags any discrepancy `> 20%` (`|checked_in - people_count| / max(checked_in, people_count) > 0.20`) on the dashboard.
+
+### 3.9 Optional CSV / XLSX class roster import (amended ADR-0002)
+
+In addition to manual `expected_count`, the lecturer can upload a `.csv` or `.xlsx` student list (`POST /api/lecturer/lessons/{id}/roster`) before starting or mid-lesson. `parse_roster_upload()` (`app/files.py`) supports Hebrew/English column headers (`ת״ז`/`Student ID`, `שם מלא`/`Name`, or `First Name` + `Last Name`) as well as headerless lists and ID-less name lists. Importing replaces `lesson_roster`, sets `expected_count`, lists unmatched missing students on `/lecturer`, and appends `absent` rows when exporting CSV/XLSX (`export.py`).
 
 ## 4. Anonymity model (ADR-0003)
 
