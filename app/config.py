@@ -8,6 +8,23 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 
+def register_local_bin() -> None:
+    """Prepend ./bin/ffmpeg and ./bin/tesseract (from setup_windows_env.ps1) if present."""
+    root = Path(__file__).resolve().parent.parent
+    current = os.environ.get("PATH", "")
+    parts = [p for p in current.split(os.pathsep) if p]
+    for sub in ("ffmpeg", "tesseract"):
+        candidate = root / "bin" / sub
+        if candidate.is_dir():
+            s = str(candidate)
+            if s not in parts:
+                parts.insert(0, s)
+    os.environ["PATH"] = os.pathsep.join(parts)
+    tessdata = root / "bin" / "tesseract" / "tessdata"
+    if tessdata.is_dir() and not os.environ.get("TESSDATA_PREFIX"):
+        os.environ["TESSDATA_PREFIX"] = str(tessdata)
+
+
 def _networks(raw: str) -> list:
     nets = []
     for part in (raw or "").split(","):
@@ -48,6 +65,7 @@ class Settings:
     grouping_interval_s: int = 60
     max_upload_mb: int = 200
     max_pdf_mb: int = 20
+    photo_discrepancy_ratio: float = 0.20
 
     @property
     def db_path(self) -> Path:
@@ -59,6 +77,7 @@ class Settings:
 
     @classmethod
     def from_env(cls) -> "Settings":
+        register_local_bin()
         data_dir = Path(os.environ.get("NOCHACH_DATA_DIR", "data"))
         key = os.environ.get("NOCHACH_LECTURER_KEY", "")
         if not key:

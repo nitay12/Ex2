@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import secrets
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
 from .. import totp
 from ..context import (Ctx, attendance_open, checked_in_count, current_lesson, final_qr_active,
                        get_lesson, loads, planned_end, qr_visible, require_lecturer)
+from ..files import read_image_upload
 from ..live import latest_poll, poll_rounds, reaction_stats, topic_stats
+from ..vision import DetectorError
 
 router = APIRouter(prefix="/api/lecturer")
 
@@ -177,11 +179,39 @@ def broadcast(ctx: Ctx = Depends(require_lecturer)):
     }
 
 
+def _photo_comparison(checked_in: int, people_count: int, photo_at: float | None,
+                      threshold: float = 0.20) -> dict:
+    denom = max(checked_in, people_count)
+    diff_pct = round(abs(checked_in - people_count) / denom, 4) if denom else 0.0
+    discrepancy = denom > 0 and (abs(checked_in - people_count) / denom) > threshold
+    msg = (
+        f"Discrepancy detected: {checked_in} check-ins vs {people_count} people detected"
+        if discrepancy
+        else f"Photo verified: {people_count} people detected vs {checked_in} check-ins"
+    )
+    return {
+        "people_count": people_count,
+        "checked_in": checked_in,
+        "diff_pct": diff_pct,
+        "discrepancy": discrepancy,
+        "at": photo_at,
+        "message": msg,
+    }
+
+
 def attendance_block(ctx: Ctx, lesson: dict) -> dict:
     rows = ctx.db.all("SELECT * FROM checkins WHERE lesson_id=? ORDER BY at", (lesson["id"],))
     flagged = [r for r in rows if loads(r["flags"], [])]
     count = len(rows)
     expected = lesson["expected_count"]
+    photo_check = None
+    if lesson.get("photo_count") is not None:
+        photo_check = _photo_comparison(
+            count,
+            lesson["photo_count"],
+            lesson.get("photo_at"),
+            ctx.settings.photo_discrepancy_ratio,
+        )
     return {
         "count": count,
         "expected": expected,
@@ -193,6 +223,7 @@ def attendance_block(ctx: Ctx, lesson: dict) -> dict:
         "wifi_confirmed": sum(1 for r in rows if r["wifi"]),
         "flags": [{"student_id": r["student_id"], "name": r["name"], "at": r["at"],
                    "method": r["method"], "reasons": loads(r["flags"], [])} for r in flagged],
+        "photo_check": photo_check,
     }
 
 
@@ -218,3 +249,28 @@ def live_dashboard(ctx: Ctx = Depends(require_lecturer)):
             "SELECT COUNT(*) FROM questions WHERE lesson_id=? AND answered_in_class=0",
             (lesson["id"],)) or 0,
     }
+
+
+@router.post("/lessons/{lesson_id}/attendance/photo-count")
+def count_attendance_from_photo(
+    lesson_id: int,
+    file: UploadFile = File(...),
+    ctx: Ctx = Depends(require_lecturer),
+):
+    """Count generic 'person' bounding boxes in a classroom photo via YOLO and compare vs check-ins."""
+    get_lesson(ctx, lesson_id)
+    data, _ext, _mime = read_image_upload(file, ctx.settings.max_pdf_mb)
+    if ctx.detector is None:
+        raise HTTPException(503, "person detector not configured")
+    try:
+        result = ctx.detector.count_people(data)
+    except DetectorError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    people_count = int(result["count"])
+    now = ctx.now()
+    ctx.db.execute("UPDATE lessons SET photo_count=?, photo_at=? WHERE id=?", (people_count, now, lesson_id))
+    checked_in = checked_in_count(ctx, lesson_id)
+    out = _photo_comparison(checked_in, people_count, now, ctx.settings.photo_discrepancy_ratio)
+    out["confidence_avg"] = result.get("confidence_avg")
+    out["model"] = result.get("model")
+    return out

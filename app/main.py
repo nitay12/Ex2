@@ -12,11 +12,12 @@ from fastapi.staticfiles import StaticFiles
 from .adapters.llm import LLM, OpenAICompatibleLLM
 from .adapters.transcription import OpenAICompatibleTranscriber, Transcriber
 from .clock import Clock
-from .config import Settings
+from .config import Settings, register_local_bin
 from .context import Ctx
 from .db import Database
 from .media import FFmpegMediaProcessor, MediaProcessor
 from .routes import checkin, export, homework, interact, lessons, projector, report
+from .vision import PersonDetector, YOLOPersonDetector
 
 STATIC = Path(__file__).parent / "static"
 
@@ -32,7 +33,9 @@ PAGES = {
 
 def create_app(settings: Settings | None = None, clock: Clock | None = None,
                llm: LLM | None = None, transcriber: Transcriber | None = None,
-               media: MediaProcessor | None = None, ocr=None) -> FastAPI:
+               media: MediaProcessor | None = None, ocr=None,
+               detector: PersonDetector | None = None) -> FastAPI:
+    register_local_bin()
     settings = settings or Settings.from_env()
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     settings.upload_dir.mkdir(parents=True, exist_ok=True)
@@ -40,7 +43,8 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None,
               llm=llm or OpenAICompatibleLLM.from_env(),
               transcriber=transcriber or OpenAICompatibleTranscriber.from_env(),
               media=media or FFmpegMediaProcessor(),
-              ocr=ocr)
+              ocr=ocr,
+              detector=detector or YOLOPersonDetector())
 
     @asynccontextmanager
     async def lifespan(_app):

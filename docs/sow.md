@@ -16,7 +16,7 @@ This Statement of Work defines the design, documentation, and working demo imple
 ### Out of Scope / Exclusions
 - No integration with external LMS or video conferencing platforms (Moodle, Zoom, Google Meet, Google Classroom, or university SSO/LDAP portals).
 - No pre-imported student rosters or user accounts/passwords (`ADR-0002`).
-- No camera-based classroom headcount photo analysis (`Permissions-Policy: camera=()` remains disabled per user scope decision).
+- No facial recognition or live browser webcam streaming (`Permissions-Policy: camera=()`; classroom photo counting uses uploaded image files and generic YOLO `"person"` object detection only).
 - Designed for single-host / single-worker deployment tailored cleanly to a live **10-minute demo**.
 
 ---

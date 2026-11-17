@@ -17,6 +17,7 @@ from .clock import Clock
 from .config import Settings
 from .db import Database
 from .media import MediaProcessor
+from .vision import PersonDetector
 
 
 @dataclass
@@ -28,6 +29,7 @@ class Ctx:
     transcriber: Transcriber
     media: MediaProcessor
     ocr: Callable[[Any], str] | None = None
+    detector: PersonDetector | None = None
 
     def now(self) -> float:
         return self.clock.now()

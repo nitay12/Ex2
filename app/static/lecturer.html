@@ -131,6 +131,17 @@
             <div id="flags-list"></div>
           </div>
 
+          <div style="padding:10px 12px;background:var(--surface-2);border-radius:10px;margin-bottom:12px">
+            <div class="between" style="flex-wrap:wrap;gap:8px">
+              <label for="photo-count-file" class="small" style="margin:0"><strong>אימות כמותי מתמונת כיתה (YOLO):</strong></label>
+              <div class="row">
+                <input id="photo-count-file" type="file" accept="image/*,.png,.jpg,.jpeg,.webp" capture="environment" style="width:auto;max-width:230px;padding:6px">
+                <button type="button" id="btn-photo-count" class="btn btn-sm btn-primary">ספור אנשים בתמונה</button>
+              </div>
+            </div>
+            <div id="photo-count-box" class="alert small hidden" style="margin:8px 0 0"></div>
+          </div>
+
           <div class="between" style="margin-bottom:8px">
             <h3 style="margin:0;font-size:0.95rem">גיליון נוכחות חי</h3>
             <div class="row">

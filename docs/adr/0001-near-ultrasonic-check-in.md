@@ -15,3 +15,4 @@ Paper attendance sheets and static codes shown on a projector are slow and trivi
 - No app installation or Bluetooth/GPS permissions required; phones never receive the raw code from the server.
 - Some older laptops or phones attenuate frequencies above 18 kHz; dual-band listening, automatic shift to 16 kHz, `/diag` signal meter, and the QR fallback cover hardware limitations.
 - Phones must keep the screen awake (`Screen Wake Lock API`) while listening.
+- Optional lecturer classroom photo cross-validation uses generic YOLO person detection (`YOLOPersonDetector`, class ID `0`, `yolov8n.pt`) without facial recognition, keeping browser webcam access (`Permissions-Policy: camera=()`) disabled.

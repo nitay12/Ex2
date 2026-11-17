@@ -31,7 +31,9 @@ CREATE TABLE IF NOT EXISTS lessons (
     transcript_json TEXT,
     summary TEXT,
     questions_grouped_at REAL,
-    grouping_status TEXT NOT NULL DEFAULT 'none'
+    grouping_status TEXT NOT NULL DEFAULT 'none',
+    photo_count INTEGER,
+    photo_at REAL
 );
 
 CREATE TABLE IF NOT EXISTS topics (
@@ -209,6 +211,8 @@ class Database:
             ("comments", "client_id", "TEXT"),
             ("exercises", "peer_stats_json", "TEXT"),
             ("submissions", "mime_type", "TEXT NOT NULL DEFAULT 'application/pdf'"),
+            ("lessons", "photo_count", "INTEGER"),
+            ("lessons", "photo_at", "REAL"),
         )
         for table, col, ddl in migrations:
             cols = {r["name"] for r in self._conn.execute(f"PRAGMA table_info({table})").fetchall()}

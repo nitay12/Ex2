@@ -52,7 +52,7 @@ One process and one SQLite file, with no message broker and no WebSockets (ADR-0
 
 | Table | Holds | Identity? |
 |---|---|---|
-| `lessons` | title, expected count, planned duration, TOTP `secret` (20 random bytes), start/end, `attendance_closes_at`, `band`, `qr_open`, slides/recording/transcript, report status, summary | – |
+| `lessons` | title, expected count, planned duration, TOTP `secret` (20 random bytes), start/end, `attendance_closes_at`, `band`, `qr_open`, `photo_count`, `photo_at`, slides/recording/transcript, report status, summary | – |
 | `topics` | per-lesson ordered topics; `auto`, `suggested`, `alert_at`, focused `summary` + `summary_published` | – |
 | `checkins` | student ID (9-digit), name, device ID, time, method, `late`, `flags` (JSON), `signal_db`, band, `wifi`. Unique per (lesson, student) | **yes** |
 | `checkin_events` | sound check-in outcomes per band (`ok`, `flagged`, `invalid`, `failed`) for the band switch | device only |
@@ -139,6 +139,10 @@ Browsers cannot read the Wi-Fi BSSID or SSID. Instead, the server checks whether
 - **`shared_device` is never suppressed.**
 - The result is stored per check-in (`wifi`), and the dashboard shows a count.
 - Limits: this checks the network, not the room. Students on campus but outside the room pass. The first `X-Forwarded-For` entry can be forged by a client if the proxy appends to it instead of replacing it. The only effect is that a `late_code` flag is not added, because verification never accepts a check-in by itself.
+
+### 3.8 Classroom photo cross-validation (YOLO)
+
+On `/lecturer`, the lecturer can upload a classroom photo (`POST /api/lecturer/lessons/{id}/attendance/photo-count`) to cross-check physical headcount without facial recognition or browser webcam streaming (`Permissions-Policy: camera=()` remains disabled). `YOLOPersonDetector` (`app/vision.py`) runs `ultralytics` (`yolov8n.pt`, auto-downloaded on first use) filtering exclusively on COCO class `0` (`"person"`), discards the photo from memory without storing faces, saves `photo_count` and `photo_at` on `lessons`, and flags any discrepancy `> 20%` (`|checked_in - people_count| / max(checked_in, people_count) > 0.20`) on the dashboard.
 
 ## 4. Anonymity model (ADR-0003)
 

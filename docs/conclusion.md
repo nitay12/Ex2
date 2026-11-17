@@ -10,14 +10,14 @@ We designed, documented, and implemented **נוכח (Nochach)** — an end-to-en
 - **OCR + LLM Homework Review & Peer Comparison:** Accepts digital PDFs, scanned PDFs (`PyMuPDF`), and images (`Pillow` + `pytesseract`), producing anonymised reviews with numeric scores (`0–100`), class rankings, and explicit peer comparison paragraphs and tables.
 
 ### Quantitative Verification Results
-- **Automated Test Suite (`pytest -v`):** **81 passed** across 7 test suites (`test_attendance`, `test_qr_projector`, `test_participation`, `test_report`, `test_homework`, `test_export`, `test_lessons`) using isolated SQLite databases, `FakeClock`, `FakeLLM`, `FakeTranscriber`, and temporary PNG/PDF/MP4 test fixtures.
+- **Automated Test Suite (`pytest -v`):** **84 passed** across 7 test suites (`test_attendance`, `test_qr_projector`, `test_participation`, `test_report`, `test_homework`, `test_export`, `test_lessons`) using isolated SQLite databases, `FakeClock`, `FakeLLM`, `FakeTranscriber`, `FakeDetector`, and temporary PNG/PDF/MP4 test fixtures.
 - **Contract & Smoke Check (`verify_app.py`):** **48/48** OpenAPI routes, HTML-JS DOM cross-checks, static asset mounts (`/sw.js`, `/static/offline.js`), and live `uvicorn` `/api/health` startup all passed.
 
 ---
 
 ## 2. Known Limitations & Deployment Readiness
-1. **Local Windows Host vs Docker Container:** `PyMuPDF`, `Pillow`, `pytesseract`, and `ffmpeg-python` are installed in `.venv`, while the OS executables `ffmpeg.exe` and `tesseract.exe` are not installed on local Windows `PATH`. Running via [`Dockerfile`](../Dockerfile) provisions both `ffmpeg` and `tesseract-ocr-heb` automatically.
-2. **Classroom Photo Counting:** Per explicit architectural choice, browser camera permissions remain blocked (`Permissions-Policy: camera=()`); attendance evaluation uses real-time expected-vs-checked-in counts, method split, campus Wi-Fi confirmation, and fraud flags rather than CV headcount from a hall photo.
+1. **Local Windows Host Setup (`setup_windows_env.ps1`) & Docker:** Run `.\setup_windows_env.ps1` once on Windows before launching `uvicorn` to download standalone `ffmpeg.exe`, `ffprobe.exe`, `tesseract.exe`, and `heb.traineddata` into `./bin/` and add them to `PATH` (auto-detected by `register_local_bin()`). [`Dockerfile`](../Dockerfile) provisions Linux binaries automatically.
+2. **Privacy-First Camera Cross-Validation (YOLO):** Instead of facial recognition or webcam streaming (`Permissions-Policy: camera=()` stays disabled), lecturers can upload a classroom photo to count generic `"person"` bounding boxes (`yolov8n.pt`, class 0) and flag attendance discrepancies `> 20%`.
 3. **External APIs & HTTPS:** Live smartphone microphone capture (`getUserMedia`), Service Worker background sync, and live ML transcription/review require HTTPS hosting plus `NOCHACH_STT_API_KEY` and `NOCHACH_LLM_API_KEY`.
 
 ---

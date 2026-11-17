@@ -7,7 +7,7 @@ Large university lectures suffer from slow, cheat-prone attendance sheets, silen
 
 **נוכח ("Present")** solves this end-to-end with a **KISS** web application (no app install, no student accounts, no Moodle/Zoom/portal integration, ready for a 10-minute live demo):
 
-- **Auto Attendance & Spreadsheets:** The lecturer laptop broadcasts a 30 s rotating 6-digit TOTP code as near-ultrasonic MFSK tones (`18 kHz`, auto-shifting to `16 kHz` on `>40%` errors/flags). Student phones tap **"אני כאן"** (`AnalyserNode`, zero recording) or scan a 5 s rotating **QR fallback** (`/projector`). Lecturers monitor live counts, flags, and export **online tables**, **CSV (UTF-8 BOM)**, and multi-sheet **RTL XLSX** workbooks.
+- **Auto Attendance, YOLO Photo Cross-Check & Spreadsheets:** The lecturer laptop broadcasts a 30 s rotating 6-digit TOTP code as near-ultrasonic MFSK tones (`18 kHz`, auto-shifting to `16 kHz` on `>40%` errors/flags). Student phones tap **"אני כאן"** (`AnalyserNode`, zero recording) or scan a 5 s rotating **QR fallback** (`/projector`). Lecturers can also upload a classroom photo for privacy-first **YOLOv8 Nano (`yolov8n.pt`) generic person counting** (no facial recognition), flagging discrepancies `> 20%` vs digital check-ins, monitor flags/Wi-Fi, and export **online tables**, **CSV (UTF-8 BOM)**, and multi-sheet **RTL XLSX** workbooks.
 - **Real-Time & Offline Comments (`Service Worker` + `IndexedDB`):** Checked-in students send live polls, reactions, topic confusion signals, and anonymous questions (with instant private LLM clarifications). Comments remain open permanently across subsequent classes, accept a verified checked-in `student_id` or session token without storing PII, and **auto-queue in IndexedDB via `/sw.js`** when offline to auto-sync on reconnect.
 - **KISS Custom Polls:** Lecturers type optional custom text labels for options `A–D` (or open with one click for verbal options) and broadcast them directly to student phones and `/projector`.
 - **ML Class Video Summary (`FFmpeg` + Whisper):** Uploading recorded video (`mp4`/`webm`) or audio triggers background **`ffmpeg-python`** extraction & compression to lightweight MP3, splitting into chunks **strictly ONLY if `> 25 MB`**, then unifying transcripts, LLM Hebrew summary, reaction timeline peaks, and draft Q&A.
@@ -44,6 +44,8 @@ Large university lectures suffer from slow, cheat-prone attendance sheets, silen
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+# Download standalone ffmpeg + tesseract-ocr (with Hebrew heb.traineddata) into ./bin/ and wire PATH:
+powershell -ExecutionPolicy Bypass -File .\setup_windows_env.ps1
 .\.venv\Scripts\python.exe -m uvicorn app.server:app --reload
 ```
 
@@ -85,7 +87,7 @@ WARNING:  Lecturer link (keep private): http://localhost:8000/lecturer?key=<KEY>
 pytest -v                                  # Linux/macOS
 ```
 
-81 automated tests run via HTTP API + unit seams with fresh SQLite databases, `FakeClock`, and injectable adapters (`FakeLLM`, `FakeTranscriber`, `PassthroughMediaProcessor`, mock OCR).
+84 automated tests run via HTTP API + unit seams with fresh SQLite databases, `FakeClock`, and injectable adapters (`FakeLLM`, `FakeTranscriber`, `PassthroughMediaProcessor`, `FakeDetector`, mock OCR).
 
 ---
 

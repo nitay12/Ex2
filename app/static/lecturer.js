@@ -55,6 +55,55 @@
     }
   });
 
+  function renderPhotoCheck(pc) {
+    const box = $('photo-count-box');
+    if (!pc) {
+      box.classList.add('hidden');
+      box.textContent = '';
+      return;
+    }
+    const pctText = `${Math.round((pc.diff_pct || 0) * 100)}%`;
+    box.classList.remove('hidden', 'alert-danger', 'alert-success', 'alert-warn');
+    if (pc.discrepancy) {
+      box.classList.add('alert-danger');
+      box.innerHTML = `<strong>אזהרת פער בנוכחות (YOLO):</strong> ${pc.checked_in} נרשמים דיגיטלית לעומת ${pc.people_count} אנשים שזוהו בתמונה (פער של ${pctText}).`;
+    } else {
+      box.classList.add('alert-success');
+      box.innerHTML = `<strong>בדיקת תמונה (YOLO) תואמת:</strong> זוהו ${pc.people_count} אנשים בתמונה לעומת ${pc.checked_in} נרשמים דיגיטלית (פער של ${pctText}).`;
+    }
+  }
+
+  $('btn-photo-count').addEventListener('click', async () => {
+    if (!currentLessonId) return;
+    const file = $('photo-count-file').files[0];
+    const box = $('photo-count-box');
+    if (!file) {
+      box.className = 'alert alert-warn small';
+      box.textContent = 'נא לבחור תמונת כיתה לפני הלחיצה.';
+      return;
+    }
+    const btn = $('btn-photo-count');
+    btn.disabled = true;
+    btn.textContent = 'מנתח תמונה (YOLO)...';
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await N.api(`/api/lecturer/lessons/${currentLessonId}/attendance/photo-count`, {
+        lecturerKey: key,
+        method: 'POST',
+        body: fd,
+      });
+      renderPhotoCheck(res);
+      await tick();
+    } catch (err) {
+      box.className = 'alert alert-danger small';
+      box.textContent = `שגיאה בזיהוי תמונה: ${err.message}`;
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'ספור אנשים בתמונה';
+    }
+  });
+
   // ---------- Controls ----------
   $('btn-unlock-audio').addEventListener('click', async () => {
     await tx.resume();
@@ -279,6 +328,8 @@
     } else {
       flagsPanel.classList.add('hidden');
     }
+
+    renderPhotoCheck(A.photo_check);
 
     $('att-tbody').innerHTML = (attTable.rows || []).map(r => `
       <tr>

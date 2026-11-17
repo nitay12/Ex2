@@ -192,3 +192,87 @@ def test_student_live_never_contains_the_code(env):
     code = env.broadcast()["code"]
     text = env.client.get("/api/student/live").text
     assert code not in text
+
+
+def _tiny_png() -> bytes:
+    import io
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new("RGB", (64, 64), (240, 240, 240)).save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def test_photo_count_within_20_percent_matches_without_discrepancy(env):
+    lesson = env.start()
+    for n in range(1, 6):
+        env.checkin(n)
+    env.detector.count = 6  # |5 - 6| / 6 = 16.7% <= 20%
+    r = env.client.post(
+        f"/api/lecturer/lessons/{lesson['id']}/attendance/photo-count",
+        headers=env.lh,
+        files={"file": ("classroom.png", _tiny_png(), "image/png")},
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["people_count"] == 6 and body["checked_in"] == 5 and body["discrepancy"] is False
+    live_att = env.live()["attendance"]
+    assert live_att["photo_check"]["discrepancy"] is False and live_att["photo_check"]["people_count"] == 6
+
+
+def test_photo_count_over_20_percent_triggers_discrepancy_warning(env):
+    lesson = env.start()
+    for n in range(1, 11):
+        env.checkin(n)
+    env.detector.count = 6  # |10 - 6| / 10 = 40% > 20%
+    # Auth & image validation
+    assert env.client.post(
+        f"/api/lecturer/lessons/{lesson['id']}/attendance/photo-count",
+        files={"file": ("classroom.png", _tiny_png(), "image/png")},
+    ).status_code == 401
+    assert env.client.post(
+        f"/api/lecturer/lessons/{lesson['id']}/attendance/photo-count",
+        headers=env.lh,
+        files={"file": ("bad.pdf", b"%PDF-1.4\n", "application/pdf")},
+    ).status_code == 422
+
+    r = env.client.post(
+        f"/api/lecturer/lessons/{lesson['id']}/attendance/photo-count",
+        headers=env.lh,
+        files={"file": ("classroom.png", _tiny_png(), "image/png")},
+    )
+    assert r.status_code == 200
+    body = r.json()
+    assert body["discrepancy"] is True
+    assert body["diff_pct"] == 0.4
+    assert "Discrepancy detected: 10 check-ins vs 6 people detected" in body["message"]
+    assert env.live()["attendance"]["photo_check"]["discrepancy"] is True
+
+
+def test_yolo_person_detector_uses_class_0_no_facial_recognition(monkeypatch):
+    import sys
+    import types
+    from app.vision import YOLOPersonDetector
+
+    seen = {}
+
+    class _Boxes:
+        def __init__(self, n):
+            self._n = n
+            self.conf = [0.9] * n
+        def __len__(self):
+            return self._n
+
+    class _FakeYOLO:
+        def __init__(self, weights):
+            seen["weights"] = weights
+        def predict(self, img, classes=None, conf=None, verbose=None):
+            seen["classes"] = classes
+            seen["shape"] = getattr(img, "shape", None)
+            return [types.SimpleNamespace(boxes=_Boxes(3))]
+
+    monkeypatch.setitem(sys.modules, "ultralytics", types.SimpleNamespace(YOLO=_FakeYOLO))
+    det = YOLOPersonDetector(weights="yolov8n.pt")
+    res = det.count_people(_tiny_png())
+    assert seen["weights"] == "yolov8n.pt"
+    assert seen["classes"] == [0]  # generic person detection ONLY
+    assert res["count"] == 3 and res["confidence_avg"] == 0.9

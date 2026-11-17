@@ -95,6 +95,16 @@ class FakeTranscriber:
         return self.result
 
 
+class FakeDetector:
+    def __init__(self, count: int = 10):
+        self.count = count
+        self.calls = 0
+
+    def count_people(self, image_bytes: bytes) -> dict:
+        self.calls += 1
+        return {"count": self.count, "confidence_avg": 0.91, "model": "yolov8n.pt"}
+
+
 def make_id(base: int) -> str:
     """A valid Israeli ID built from an 8-digit base (test data helper)."""
     digits = str(base).zfill(8)
@@ -112,6 +122,7 @@ class Env:
     llm: FakeLLM
     stt: FakeTranscriber
     app: object
+    detector: FakeDetector
     devices: int = field(default=0)
 
     @property
@@ -163,8 +174,9 @@ def env(tmp_path):
         settings, clock=clock, llm=llm, transcriber=stt,
         media=PassthroughMediaProcessor(),
         ocr=lambda img: "OCR extracted assignment solution",
+        detector=(detector := FakeDetector()),
     )
     client = TestClient(app)
-    yield Env(client=client, clock=clock, llm=llm, stt=stt, app=app)
+    yield Env(client=client, clock=clock, llm=llm, stt=stt, app=app, detector=detector)
     client.close()
     app.state.ctx.db.close()

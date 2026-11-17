@@ -47,6 +47,26 @@ def read_pdf_upload(upload: UploadFile, max_mb: int) -> bytes:
     return data
 
 
+def _detect_image(data: bytes) -> tuple[str, str] | None:
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return ".webp", "image/webp"
+    for magic, ext, mime in IMAGE_SIGS:
+        if data.startswith(magic):
+            return ext, mime
+    return None
+
+
+def read_image_upload(upload: UploadFile, max_mb: int) -> tuple[bytes, str, str]:
+    """Read an image upload (PNG, JPG, WEBP, BMP, TIFF) with size and magic-byte validation."""
+    data = upload.file.read(max_mb * 1024 * 1024 + 1)
+    if len(data) > max_mb * 1024 * 1024:
+        raise HTTPException(413, f"file larger than {max_mb} MB")
+    detected = _detect_image(data)
+    if not detected:
+        raise HTTPException(422, "file must be an image (PNG, JPG, WEBP, BMP, TIFF)")
+    return data, detected[0], detected[1]
+
+
 def read_assignment_upload(upload: UploadFile, max_mb: int) -> tuple[bytes, str, str]:
     """Read a homework PDF or image assignment upload (PDF, PNG, JPG, WEBP, BMP, TIFF)."""
     data = upload.file.read(max_mb * 1024 * 1024 + 1)
@@ -54,11 +74,9 @@ def read_assignment_upload(upload: UploadFile, max_mb: int) -> tuple[bytes, str,
         raise HTTPException(413, f"file larger than {max_mb} MB")
     if data.startswith(b"%PDF"):
         return data, ".pdf", "application/pdf"
-    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
-        return data, ".webp", "image/webp"
-    for magic, ext, mime in IMAGE_SIGS:
-        if data.startswith(magic):
-            return data, ext, mime
+    detected = _detect_image(data)
+    if detected:
+        return data, detected[0], detected[1]
     raise HTTPException(422, "file must be a PDF or image (PNG, JPG, WEBP, BMP, TIFF)")
 
 
