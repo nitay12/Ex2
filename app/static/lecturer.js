@@ -20,6 +20,25 @@
     }
   }
 
+  // ---------- Tabs (live dashboard) ----------
+  const TABS = ['class', 'attendance', 'poll', 'questions'];
+  function showTab(tab) {
+    if (!TABS.includes(tab)) tab = 'class';
+    document.querySelectorAll('#live-view .tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+    document.querySelectorAll('#live-view .tab-panel').forEach(p => p.classList.toggle('hidden', p.dataset.panel !== tab));
+    if (location.hash !== `#${tab}`) history.replaceState(null, '', `${location.pathname}${location.search}#${tab}`);
+  }
+  document.querySelectorAll('#live-view .tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => showTab(btn.dataset.tab));
+  });
+  showTab(location.hash.slice(1));
+
+  function setTabCount(id, text) {
+    const el = $(id);
+    el.classList.toggle('hidden', !text);
+    if (text) el.textContent = text;
+  }
+
   $('gate-key-btn').addEventListener('click', () => {
     const k = $('gate-key-in').value.trim();
     if (k) {
@@ -367,6 +386,8 @@
     // Attendance
     const A = live.attendance;
     $('att-ratio').textContent = A.expected ? `${A.count} מתוך ${A.expected} (חסרים: ${A.missing})` : `${A.count} נוכחים`;
+    $('head-att').textContent = A.expected ? `${A.count}/${A.expected}` : String(A.count);
+    setTabCount('tab-cnt-attendance', A.flagged ? String(A.flagged) : '');
     const pct = A.expected ? Math.min(100, Math.round((A.count / A.expected) * 100)) : (A.count ? 100 : 0);
     $('att-progress').style.width = `${pct}%`;
     $('cnt-sound').textContent = A.by_sound;
@@ -409,6 +430,7 @@
     const names = { confused: 'לא הבנתי', slower: 'לאט יותר', example: 'דוגמה' };
     $('reactions-card').classList.toggle('highlight', !!(R.confused && R.confused.highlight));
     $('reactions-alert-badge').classList.toggle('hidden', !(R.confused && R.confused.highlight));
+    setTabCount('tab-cnt-class', (R.confused && R.confused.highlight) || (live.alerts || []).length ? '!' : '');
     $('reactions-bars').innerHTML = ['confused', 'slower', 'example'].map(k => {
       const item = R[k] || { count: 0, pct: 0, highlight: false };
       const p = Math.round((item.pct || 0) * 100);
@@ -435,6 +457,7 @@
       $('poll-controls').classList.remove('hidden');
       const rounds = live.poll.rounds;
       const cur = rounds[rounds.length - 1];
+      setTabCount('tab-cnt-poll', cur.open ? `פעיל · ${cur.total || 0}` : '');
       $('btn-close-poll').disabled = !cur.open;
       $('btn-reveal-poll').textContent = cur.revealed ? 'הסתר תוצאות' : 'חשוף תוצאות במקרן ובטלפונים';
       $('poll-results-box').innerHTML = `<div class="grid-${rounds.length > 1 ? '2' : '1'}">` + rounds.map(r => {
@@ -463,6 +486,7 @@
       }).join('') + `</div>`;
     } else {
       $('poll-controls').classList.add('hidden');
+      setTabCount('tab-cnt-poll', '');
       $('poll-results-box').textContent = 'אין סקר פעיל כרגע.';
     }
 
@@ -482,6 +506,8 @@
       none: { text: 'רשימה רגילה', cls: 'badge' },
     };
     const st = statusMap[qs.grouping_status] || statusMap.none;
+    const openCount = (qs.groups || []).reduce((n, g) => n + g.questions.length, 0) + (qs.ungrouped || []).length;
+    setTabCount('tab-cnt-questions', openCount ? String(openCount) : '');
     $('q-grouping-badge').textContent = st.text;
     $('q-grouping-badge').className = `badge ${st.cls}`;
 

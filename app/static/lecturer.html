@@ -80,97 +80,99 @@
         </div>
       </div>
 
-      <!-- Top Lesson Controls -->
-      <div class="card">
+      <!-- Lesson header: always visible -->
+      <div class="card lesson-head">
         <div class="between">
           <div>
-            <div class="row">
-              <h1 id="live-title" style="margin:0"></h1>
+            <h1 id="live-title" style="margin:0"></h1>
+            <div class="row small" style="margin-top:6px">
               <span id="broadcast-badge" class="badge badge-success"></span>
               <span id="window-badge" class="badge"></span>
-            </div>
-            <div class="small muted" style="margin-top:4px">
-              נושא נוכחי: <strong id="current-topic-name">—</strong> ·
-              החלפת קוד בעוד <span id="rotates-in">—</span> שנ' ·
-              תדר שידור: <strong id="band-label"></strong>
+              <span class="muted">נושא נוכחי: <strong id="current-topic-name">—</strong></span>
             </div>
           </div>
-
           <div class="row">
+            <div class="head-stat"><span id="head-att">0</span><small>נוכחים</small></div>
             <button type="button" id="btn-next-topic" class="btn btn-primary">הנושא הבא</button>
-            <button type="button" id="btn-toggle-qr" class="btn">הצג QR במקרן</button>
-            <button type="button" id="btn-toggle-band" class="btn btn-sm">החלף תדר</button>
-            <button type="button" id="btn-reopen-att" class="btn btn-sm">פתח נוכחות (+5 דק')</button>
-            <button type="button" id="btn-close-att" class="btn btn-sm">סגור נוכחות</button>
             <button type="button" id="btn-end-lesson" class="btn btn-danger">סיים שיעור</button>
           </div>
         </div>
+      </div>
 
-        <div class="row small muted" style="margin-top:10px">
-          <label for="vol-slider" style="margin:0">עוצמת שידור:</label>
-          <input id="vol-slider" type="range" min="0.1" max="0.85" step="0.05" value="0.45" style="width:130px">
-          <span id="final-qr-badge" class="badge badge-warn hidden">QR סופי אוטומטי פעיל (5 דק' לסיום)</span>
+      <nav class="tabs tabs-4" role="tablist">
+        <button type="button" class="tab-btn active" data-tab="class" role="tab">מצב הכיתה <span id="tab-cnt-class" class="tab-cnt danger hidden">!</span></button>
+        <button type="button" class="tab-btn" data-tab="attendance" role="tab">נוכחות <span id="tab-cnt-attendance" class="tab-cnt danger hidden"></span></button>
+        <button type="button" class="tab-btn" data-tab="poll" role="tab">סקר <span id="tab-cnt-poll" class="tab-cnt success hidden">פעיל</span></button>
+        <button type="button" class="tab-btn" data-tab="questions" role="tab">שאלות והערות <span id="tab-cnt-questions" class="tab-cnt hidden"></span></button>
+      </nav>
+
+      <!-- TAB: class status -->
+      <div class="tab-panel" data-panel="class">
+        <div class="grid-2">
+          <div id="reactions-card" class="card">
+            <div class="between">
+              <h2 style="margin:0">תגובות סטודנטים (דקה אחרונה)</h2>
+              <span id="reactions-alert-badge" class="badge badge-danger hidden">מעל 15% לא הבינו!</span>
+            </div>
+            <div id="reactions-bars" style="margin-top:10px"></div>
+          </div>
+          <div class="card">
+            <h2>נושאים ורמת אי־הבנה</h2>
+            <div id="lecturer-topics-list"></div>
+          </div>
         </div>
       </div>
 
-      <div class="grid-2">
-        <!-- Attendance Card -->
+      <!-- TAB: attendance -->
+      <div class="tab-panel hidden" data-panel="attendance">
+        <div class="grid-2">
+          <div class="card">
+            <div class="between">
+              <h2 style="margin:0">נוכחות חיה</h2>
+              <div id="att-ratio" style="font-size:1.25rem;font-weight:800"></div>
+            </div>
+            <div class="progress" style="margin:10px 0"><div id="att-progress" style="width:0%"></div></div>
+            <div class="row">
+              <span class="badge badge-primary">שמע: <strong id="cnt-sound">0</strong></span>
+              <span class="badge badge-warn">QR: <strong id="cnt-qr">0</strong></span>
+              <span class="badge badge-danger">דגלים: <strong id="cnt-flags">0</strong></span>
+              <span class="badge">איחור: <strong id="cnt-late">0</strong></span>
+              <span class="badge badge-success">Wi-Fi קמפוס: <strong id="cnt-wifi">0</strong></span>
+            </div>
+            <div id="flags-panel" class="hidden" style="margin-top:12px">
+              <h3 style="color:var(--danger);font-size:0.95rem">רישומים מסומנים לבדיקה (לעולם אינם נדחים אוטומטית)</h3>
+              <div id="flags-list"></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2>שידור וחלון נוכחות</h2>
+            <div class="small muted" style="margin-bottom:10px">
+              החלפת קוד בעוד <span id="rotates-in">—</span> שנ׳ · תדר: <strong id="band-label"></strong>
+            </div>
+            <div class="row" style="margin-bottom:10px">
+              <button type="button" id="btn-toggle-qr" class="btn">הצג QR במקרן</button>
+              <button type="button" id="btn-reopen-att" class="btn btn-sm">פתח נוכחות (+5 דק׳)</button>
+              <button type="button" id="btn-close-att" class="btn btn-sm">סגור נוכחות</button>
+            </div>
+            <div class="row small muted">
+              <label for="vol-slider" style="margin:0">עוצמת שידור:</label>
+              <input id="vol-slider" type="range" min="0.1" max="0.85" step="0.05" value="0.45" style="width:130px">
+              <button type="button" id="btn-toggle-band" class="btn btn-sm">החלף תדר</button>
+            </div>
+            <span id="final-qr-badge" class="badge badge-warn hidden" style="margin-top:8px">QR סופי אוטומטי פעיל (5 דק׳ לסיום)</span>
+          </div>
+        </div>
+
         <div class="card">
-          <div class="between">
-            <h2 style="margin:0">נוכחות חיה</h2>
-            <div id="att-ratio" style="font-size:1.25rem;font-weight:800"></div>
-          </div>
-          <div class="progress" style="margin:10px 0"><div id="att-progress" style="width:0%"></div></div>
-          <div class="row" style="margin-bottom:10px">
-            <span class="badge badge-primary">שמע: <strong id="cnt-sound">0</strong></span>
-            <span class="badge badge-warn">QR: <strong id="cnt-qr">0</strong></span>
-            <span class="badge badge-danger">דגלים: <strong id="cnt-flags">0</strong></span>
-            <span class="badge">איחור: <strong id="cnt-late">0</strong></span>
-            <span class="badge badge-success">Wi-Fi קמפוס: <strong id="cnt-wifi">0</strong></span>
-          </div>
-
-          <div id="flags-panel" class="hidden" style="margin-bottom:12px">
-            <h3 style="color:var(--danger);font-size:0.95rem">רישומים מסומנים לבדיקה (לעולם אינם נדחים אוטומטית)</h3>
-            <div id="flags-list"></div>
-          </div>
-
-          <div style="padding:10px 12px;background:var(--surface-2);border-radius:10px;margin-bottom:12px">
-            <div class="between" style="flex-wrap:wrap;gap:8px">
-              <label for="photo-count-file" class="small" style="margin:0"><strong>אימות כמותי מתמונת כיתה (YOLO):</strong></label>
-              <div class="row">
-                <input id="photo-count-file" type="file" accept="image/*,.png,.jpg,.jpeg,.webp" capture="environment" style="width:auto;max-width:230px;padding:6px">
-                <button type="button" id="btn-photo-count" class="btn btn-sm btn-primary">ספור אנשים בתמונה</button>
-              </div>
-            </div>
-            <div id="photo-count-box" class="alert small hidden" style="margin:8px 0 0"></div>
-          </div>
-
-          <div style="padding:10px 12px;background:var(--surface-2);border-radius:10px;margin-bottom:12px">
-            <div class="between" style="flex-wrap:wrap;gap:8px">
-              <label for="roster-file" class="small" style="margin:0"><strong>רשימת תלמידים (CSV / Excel):</strong></label>
-              <div class="row">
-                <input id="roster-file" type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="width:auto;max-width:230px;padding:6px">
-                <button type="button" id="btn-upload-roster" class="btn btn-sm btn-primary">עדכן רשימה בשיעור</button>
-              </div>
-            </div>
-            <div id="roster-msg" class="small hidden" style="margin-top:6px"></div>
-            <div id="roster-panel" class="hidden" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border)">
-              <div class="between">
-                <span id="roster-summary" class="small"></span>
-                <button type="button" id="btn-clear-roster" class="btn btn-sm">נקה רשימה</button>
-              </div>
-              <div id="roster-missing-list" class="small muted" style="margin-top:6px"></div>
-            </div>
-          </div>
-
           <div class="between" style="margin-bottom:8px">
-            <h3 style="margin:0;font-size:0.95rem">גיליון נוכחות חי</h3>
+            <h2 style="margin:0">גיליון נוכחות</h2>
             <div class="row">
               <a id="btn-export-csv" class="btn btn-sm" href="#">CSV</a>
               <a id="btn-export-xlsx" class="btn btn-sm" href="#">XLSX</a>
             </div>
           </div>
-          <div class="table-wrap" style="max-height:280px;overflow-y:auto">
+          <div class="table-wrap" style="max-height:420px;overflow-y:auto">
             <table>
               <thead>
                 <tr>
@@ -182,57 +184,79 @@
           </div>
         </div>
 
-        <!-- Reactions & Topics Card -->
-        <div>
-          <div id="reactions-card" class="card">
-            <div class="between">
-              <h2 style="margin:0">תגובות סטודנטים (דקה אחרונה)</h2>
-              <span id="reactions-alert-badge" class="badge badge-danger hidden">מעל 15% לא הבינו!</span>
+        <details class="card tools-card">
+          <summary><strong>כלים נוספים:</strong> <span class="muted">רשימת תלמידים, ספירה מתמונת כיתה</span></summary>
+          <div class="grid-2" style="margin-top:12px">
+            <div>
+              <h3>רשימת תלמידים (CSV / Excel)</h3>
+              <div class="row">
+                <input id="roster-file" type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="width:auto;max-width:230px;padding:6px">
+                <button type="button" id="btn-upload-roster" class="btn btn-sm btn-primary">עדכן רשימה</button>
+              </div>
+              <div id="roster-msg" class="small hidden" style="margin-top:6px"></div>
+              <div id="roster-panel" class="hidden" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border)">
+                <div class="between">
+                  <span id="roster-summary" class="small"></span>
+                  <button type="button" id="btn-clear-roster" class="btn btn-sm">נקה רשימה</button>
+                </div>
+                <div id="roster-missing-list" class="small muted" style="margin-top:6px"></div>
+              </div>
             </div>
-            <div id="reactions-bars" style="margin-top:10px"></div>
+            <div>
+              <h3>ספירת אנשים מתמונת כיתה (YOLO)</h3>
+              <div class="row">
+                <input id="photo-count-file" type="file" accept="image/*,.png,.jpg,.jpeg,.webp" capture="environment" style="width:auto;max-width:230px;padding:6px">
+                <button type="button" id="btn-photo-count" class="btn btn-sm btn-primary">ספור אנשים בתמונה</button>
+              </div>
+              <div id="photo-count-box" class="alert small hidden" style="margin:8px 0 0"></div>
+            </div>
           </div>
+        </details>
+      </div>
 
+      <!-- TAB: poll -->
+      <div class="tab-panel hidden" data-panel="poll">
+        <div class="grid-2">
           <div class="card">
-            <h2>נושאים ורמת אי־הבנה</h2>
-            <div id="lecturer-topics-list"></div>
+            <h2>סקר חדש (A–D)</h2>
+            <label for="poll-q-input">שאלה (אופציונלי — אפשר לשאול בעל פה)</label>
+            <input id="poll-q-input" type="text" maxlength="300" placeholder="למשל: מה הסיבוכיות של חיפוש בעץ?">
+            <label>תשובות (אופציונלי)</label>
+            <div class="grid-2">
+              <input id="poll-opt-A" type="text" maxlength="120" placeholder="A">
+              <input id="poll-opt-B" type="text" maxlength="120" placeholder="B">
+              <input id="poll-opt-C" type="text" maxlength="120" placeholder="C">
+              <input id="poll-opt-D" type="text" maxlength="120" placeholder="D">
+            </div>
+            <button type="button" id="btn-open-poll" class="btn btn-primary" style="margin-top:12px;width:100%">פתח סקר</button>
+          </div>
+          <div class="card">
+            <h2>תוצאות</h2>
+            <div id="poll-controls" class="row hidden" style="margin-bottom:10px">
+              <button type="button" id="btn-close-poll" class="btn btn-sm">סגור סקר</button>
+              <button type="button" id="btn-reveal-poll" class="btn btn-sm btn-success">חשוף תוצאות</button>
+              <button type="button" id="btn-ask-again" class="btn btn-sm btn-warn">שאל שוב (סבב נוסף)</button>
+            </div>
+            <div id="poll-results-box" class="muted small">אין סקר פעיל כרגע.</div>
           </div>
         </div>
       </div>
 
-      <!-- Polls + Questions + Comments -->
-      <div class="grid-2">
-        <div class="card">
-          <h2>סקר מהיר (A–D)</h2>
-          <div class="row" style="margin-bottom:8px">
-            <input id="poll-q-input" type="text" maxlength="300" placeholder="טקסט השאלה (אופציונלי — ניתן לשאול בעל פה)" style="flex:1">
-            <button type="button" id="btn-open-poll" class="btn btn-primary">פתח סקר חדש</button>
+      <!-- TAB: questions & comments -->
+      <div class="tab-panel hidden" data-panel="questions">
+        <div class="grid-2">
+          <div class="card">
+            <div class="between">
+              <h2 style="margin:0">שאלות אנונימיות</h2>
+              <span id="q-grouping-badge" class="badge"></span>
+            </div>
+            <div id="questions-box" style="margin-top:10px"></div>
           </div>
-          <div class="grid-2" style="margin-bottom:10px">
-            <input id="poll-opt-A" type="text" maxlength="120" placeholder="אופציה A (אופציונלי, למשל: כן)">
-            <input id="poll-opt-B" type="text" maxlength="120" placeholder="אופציה B (אופציונלי, למשל: לא)">
-            <input id="poll-opt-C" type="text" maxlength="120" placeholder="אופציה C (אופציונלי)">
-            <input id="poll-opt-D" type="text" maxlength="120" placeholder="אופציה D (אופציונלי)">
+          <div class="card">
+            <h2>הערות על השיעור</h2>
+            <div id="comments-box" class="muted small">אין הערות עדיין.</div>
           </div>
-          <div id="poll-controls" class="row hidden" style="margin-bottom:10px">
-            <button type="button" id="btn-close-poll" class="btn btn-sm">סגור סקר</button>
-            <button type="button" id="btn-reveal-poll" class="btn btn-sm btn-success">חשוף תוצאות</button>
-            <button type="button" id="btn-ask-again" class="btn btn-sm btn-warn">שאל שוב (סבב נוסף)</button>
-          </div>
-          <div id="poll-results-box" class="muted small">אין סקר פעיל כרגע.</div>
         </div>
-
-        <div class="card">
-          <div class="between">
-            <h2 style="margin:0">שאלות אנונימיות (גלוי למרצה בלבד)</h2>
-            <span id="q-grouping-badge" class="badge"></span>
-          </div>
-          <div id="questions-box" style="margin-top:10px"></div>
-        </div>
-      </div>
-
-      <div class="card">
-        <h2>הערות אנונימיות על השיעור</h2>
-        <div id="comments-box" class="muted small">אין הערות עדיין.</div>
       </div>
     </section>
   </main>
