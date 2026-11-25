@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ipaddress
+import json
 import os
 import secrets
 from dataclasses import dataclass, field
@@ -23,6 +24,32 @@ def register_local_bin() -> None:
     tessdata = root / "bin" / "tesseract" / "tessdata"
     if tessdata.is_dir() and not os.environ.get("TESSDATA_PREFIX"):
         os.environ["TESSDATA_PREFIX"] = str(tessdata)
+
+
+def load_dotenv_file(dotenv_path: Path | None = None) -> None:
+    """Load key=value pairs from .env into os.environ (without overriding existing env vars)."""
+    path = dotenv_path or (Path(__file__).resolve().parent.parent / ".env")
+    if not path.is_file():
+        return
+    try:
+        content = path.read_text(encoding="utf-8-sig")
+    except OSError:
+        return
+    for raw_line in content.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[7:].strip()
+        if "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        k = k.strip()
+        v = v.strip()
+        if len(v) >= 2 and v[0] == v[-1] and v[0] in ('"', "'"):
+            v = v[1:-1]
+        if k and v:
+            os.environ.setdefault(k, v)
 
 
 def _networks(raw: str) -> list:
@@ -75,9 +102,14 @@ class Settings:
     def upload_dir(self) -> Path:
         return self.data_dir / "uploads"
 
+    @property
+    def ai_config_path(self) -> Path:
+        return self.data_dir / "ai_config.json"
+
     @classmethod
     def from_env(cls) -> "Settings":
         register_local_bin()
+        load_dotenv_file()
         data_dir = Path(os.environ.get("NOCHACH_DATA_DIR", "data"))
         key = os.environ.get("NOCHACH_LECTURER_KEY", "")
         if not key:
@@ -96,3 +128,20 @@ class Settings:
             campus_networks=_networks(os.environ.get("NOCHACH_CAMPUS_NETWORKS", "")),
             trust_proxy=os.environ.get("NOCHACH_TRUST_PROXY", "0") in ("1", "true", "yes"),
         )
+
+
+def read_ai_config(settings: Settings) -> dict:
+    path = settings.ai_config_path
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def write_ai_config(settings: Settings, data: dict) -> dict:
+    settings.data_dir.mkdir(parents=True, exist_ok=True)
+    settings.ai_config_path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    return data

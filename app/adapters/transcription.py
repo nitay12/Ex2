@@ -44,6 +44,18 @@ class OpenAICompatibleTranscriber:
             model=os.environ.get("NOCHACH_STT_MODEL", "whisper-1"),
         )
 
+    @classmethod
+    def from_settings(cls, settings) -> "OpenAICompatibleTranscriber | NullTranscriber":
+        from ..config import read_ai_config
+        cfg = read_ai_config(settings)
+        key = (cfg.get("stt_api_key") or os.environ.get("NOCHACH_STT_API_KEY", "")).strip()
+        if not key:
+            return NullTranscriber()
+        base_url = (cfg.get("stt_base_url") or os.environ.get(
+            "NOCHACH_STT_BASE_URL", "https://api.openai.com/v1")).strip()
+        model = (cfg.get("stt_model") or os.environ.get("NOCHACH_STT_MODEL", "whisper-1")).strip()
+        return cls(api_key=key, base_url=base_url, model=model)
+
     def transcribe(self, path: Path) -> dict:
         try:
             with open(path, "rb") as fh:

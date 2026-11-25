@@ -9,65 +9,86 @@
 <body>
   <header class="topbar">
     <div class="topbar-inner">
-      <div class="brand"><span class="brand-dot"></span><span>נוכח · לוח מרצה</span></div>
+      <div class="brand"><span class="brand-dot"></span><span>נוכח · לוח המרצה</span></div>
       <nav class="nav-links">
-        <a id="nav-live" class="btn btn-sm btn-primary" href="#">לוח שיעור חי</a>
-        <a id="nav-hw" class="btn btn-sm" href="#">מטלות בית</a>
-        <a id="nav-proj" class="btn btn-sm" target="_blank" rel="noopener" href="#">פתח תצוגת מקרן</a>
-        <a id="nav-xlsx" class="btn btn-sm" href="#">ייצוא XLSX (כל השיעורים)</a>
+        <a id="nav-live" class="btn btn-sm btn-primary" href="#">ניהול שיעור</a>
+        <a id="nav-hw" class="btn btn-sm" href="#">מטלות בית והשוואה</a>
+        <a id="nav-proj" class="btn btn-sm" target="_blank" rel="noopener" href="#">מסך מקרן לכיתה</a>
+        <a id="nav-xlsx" class="btn btn-sm" href="#">הורדת גיליון אקסל מלא</a>
+        <button type="button" id="btn-top-demo" class="btn btn-sm btn-success">טען הדגמה כיתתית</button>
       </nav>
     </div>
   </header>
 
   <main class="container-wide">
+    <div id="lecturer-action-msg" class="alert small hidden" style="margin-top:0"></div>
+
     <div id="auth-gate" class="card hidden" style="max-width:460px;margin:24px auto">
-      <h2>נדרש מפתח מרצה</h2>
-      <p class="muted small">פתחו את האפליקציה מהקישור הפרטי של המרצה או הדביקו את המפתח כאן:</p>
+      <h2>כניסת מרצה</h2>
+      <p class="muted small">פתחו את המערכת מהקישור הפרטי של המרצה או הדביקו את מפתח הגישה כאן:</p>
       <div class="row">
         <input id="gate-key-in" type="text" placeholder="מפתח מרצה">
-        <button id="gate-key-btn" type="button" class="btn btn-primary">המשך</button>
+        <button id="gate-key-btn" type="button" class="btn btn-primary">כניסה</button>
       </div>
     </div>
 
     <!-- Setup / Idle screen (when no lesson is live) -->
     <section id="setup-view" class="hidden">
+      <!-- One-click Demo Hero -->
+      <div class="card demo-hero">
+        <div class="between">
+          <div>
+            <h2 style="margin:0 0 4px">הכנה מהירה להדגמה בכיתה בלחיצה אחת</h2>
+            <p class="muted small" style="margin:0">
+              טוען מיד שיעור חי פעיל עם 28 נוכחים מתוך רשימה של 35 תלמידים, סקר חי, שאלות מקובצות, שיעור קודם עם דוח וסיכום מצגת מוכנים, ותרגיל בית בדוק עם ציונים והשוואת עמיתים.
+            </p>
+          </div>
+          <button type="button" id="btn-seed-demo" class="btn btn-success">טען נתוני הדגמה לכיתה מלאה</button>
+        </div>
+        <div id="demo-seed-msg" class="small hidden" style="margin-top:8px;font-weight:600"></div>
+      </div>
+
       <div class="grid-2">
         <div class="card">
-          <h2>התחלת שיעור חדש</h2>
-          <p class="muted small">השידור הקולי וחלון הנוכחות מתחילים מיד עם פתיחת השיעור.</p>
+          <h2>פתיחת שיעור חדש</h2>
+          <p class="muted small">השידור הקולי וחלון רישום הנוכחות יתחילו אוטומטית עם פתיחת השיעור.</p>
           <form id="start-lesson-form">
+            <div class="section-step-title">1. פרטי השיעור</div>
             <label for="f-title">שם השיעור</label>
             <input id="f-title" type="text" maxlength="120" placeholder="לדוגמה: שיעור 4 – עצים בינאריים" required>
 
             <div class="grid-2">
               <div>
-                <label for="f-expected">מספר סטודנטים צפוי (לחישוב חסרים)</label>
+                <label for="f-expected">מספר תלמידים צפוי בכיתה</label>
                 <input id="f-expected" type="number" min="0" max="2000" value="40">
               </div>
               <div>
-                <label for="f-duration">משך שיעור מתוכנן (דקות)</label>
+                <label for="f-duration">משך השיעור המתוכנן (בדקות)</label>
                 <input id="f-duration" type="number" min="10" max="600" value="90">
               </div>
             </div>
 
-            <label for="f-topics">נושאי השיעור (אופציונלי, שורה לכל נושא)</label>
+            <div class="section-step-title">2. נושאי הלימוד בשיעור (אופציונלי)</div>
+            <label for="f-topics" class="muted small" style="margin-top:2px;font-weight:500">כתבו שורה לכל נושא כדי לעקוב אחרי רמת ההבנה של הכיתה בכל חלק בשיעור:</label>
             <textarea id="f-topics" placeholder="מבוא&#10;הגדרות בסיס&#10;דוגמה וניתוח סיבוכיות"></textarea>
 
-            <label for="f-roster-file">ייבוא רשימת תלמידים (CSV / Excel, אופציונלי)</label>
+            <div class="section-step-title">3. רשימת תלמידים (אופציונלי)</div>
+            <label for="f-roster-file" class="muted small" style="margin-top:2px;font-weight:500">העלאת קובץ אקסל או CSV של הכיתה תציג בזמן אמת מי הגיע ומי חסר:</label>
             <input id="f-roster-file" type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
 
-            <button type="submit" class="btn btn-primary btn-giant" style="margin-top:14px">התחל שיעור והפעל שידור</button>
+            <button type="submit" class="btn btn-primary btn-giant" style="margin-top:16px">התחל שיעור והפעל שידור קולי</button>
           </form>
         </div>
 
         <div class="card">
-          <h2>שיעורים קודמים</h2>
+          <h2>שיעורים קודמים, סיכומים ודוחות</h2>
+          <p class="muted small">לחצו על "דוח שיעור" לצפייה בסיכום המצגת וההקלטה או להורדת גיליון נוכחות.</p>
           <div id="past-lessons-list" class="muted small">טוען...</div>
         </div>
       </div>
     </section>
 
-    <!-- Live Dashboard -->
+    <!-- Live Dashboard (Organized cleanly by Topics!) -->
     <section id="live-view" class="hidden">
       <!-- Topic >30% alert -->
       <div id="topic-alerts-box"></div>
@@ -75,12 +96,12 @@
       <!-- Audio gesture banner if page reloaded mid-lesson -->
       <div id="audio-unlock-banner" class="alert alert-warn hidden">
         <div class="between">
-          <span><strong>השידור הקולי ממתין לאישור דפדפן</strong> (קורה לאחר רענון דף). לחצו להפעלת השמע:</span>
+          <span><strong>השידור הקולי ממתין ללחיצת הפעלה בדפדפן</strong> (לאחר רענון דף או טעינת הדגמה):</span>
           <button type="button" id="btn-unlock-audio" class="btn btn-warn btn-sm">הפעל שידור קולי עכשיו</button>
         </div>
       </div>
 
-      <!-- Top Lesson Controls -->
+      <!-- Top Lesson Status & Essential Controls -->
       <div class="card">
         <div class="between">
           <div>
@@ -89,150 +110,214 @@
               <span id="broadcast-badge" class="badge badge-success"></span>
               <span id="window-badge" class="badge"></span>
             </div>
-            <div class="small muted" style="margin-top:4px">
-              נושא נוכחי: <strong id="current-topic-name">—</strong> ·
+            <div class="small muted" style="margin-top:5px">
+              נושא נלמד כעת: <strong id="current-topic-name">—</strong> ·
               החלפת קוד בעוד <span id="rotates-in">—</span> שנ' ·
               תדר שידור: <strong id="band-label"></strong>
             </div>
           </div>
 
           <div class="row">
-            <button type="button" id="btn-next-topic" class="btn btn-primary">הנושא הבא</button>
-            <button type="button" id="btn-toggle-qr" class="btn">הצג QR במקרן</button>
-            <button type="button" id="btn-toggle-band" class="btn btn-sm">החלף תדר</button>
-            <button type="button" id="btn-reopen-att" class="btn btn-sm">פתח נוכחות (+5 דק')</button>
-            <button type="button" id="btn-close-att" class="btn btn-sm">סגור נוכחות</button>
-            <button type="button" id="btn-end-lesson" class="btn btn-danger">סיים שיעור</button>
+            <button type="button" id="btn-next-topic" class="btn btn-primary">עבור לנושא הבא ⬅</button>
+            <button type="button" id="btn-toggle-qr" class="btn">הצג קוד סריקה במקרן</button>
+            <button type="button" id="btn-end-lesson" class="btn btn-danger">סיים שיעור ועבור לדוח</button>
           </div>
         </div>
 
-        <div class="row small muted" style="margin-top:10px">
-          <label for="vol-slider" style="margin:0">עוצמת שידור:</label>
-          <input id="vol-slider" type="range" min="0.1" max="0.85" step="0.05" value="0.45" style="width:130px">
-          <span id="final-qr-badge" class="badge badge-warn hidden">QR סופי אוטומטי פעיל (5 דק' לסיום)</span>
+        <div class="between small muted" style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border)">
+          <div class="row">
+            <label for="vol-slider" style="margin:0">עוצמת שידור ברמקול:</label>
+            <input id="vol-slider" type="range" min="0.1" max="0.85" step="0.05" value="0.45" style="width:130px">
+            <button type="button" id="btn-toggle-band" class="btn btn-sm">החלף תדר</button>
+            <span id="final-qr-badge" class="badge badge-warn hidden">קוד סריקה אוטומטי פעיל (5 דק' לסיום)</span>
+          </div>
+          <div class="row">
+            <button type="button" id="btn-reopen-att" class="btn btn-sm">הארך חלון נוכחות (+5 דק')</button>
+            <button type="button" id="btn-close-att" class="btn btn-sm">סגור חלון נוכחות</button>
+          </div>
         </div>
       </div>
 
-      <div class="grid-2">
-        <!-- Attendance Card -->
+      <!-- Topic Navigation Bar -->
+      <nav class="topic-nav" aria-label="ניווט לפי נושאים בלוח המרצה">
+        <button type="button" class="topic-nav-btn active" data-lec-tab="attendance">
+          <span>📋 נוכחות ורשימת כיתה</span>
+          <span id="tab-cnt-att" class="nav-pill">0</span>
+        </button>
+        <button type="button" class="topic-nav-btn" data-lec-tab="understanding">
+          <span>📊 הבנת הכיתה ונושאים</span>
+          <span id="tab-cnt-topics" class="nav-pill">0</span>
+        </button>
+        <button type="button" class="topic-nav-btn" data-lec-tab="polls">
+          <span>🗳️ סקרים מהירים</span>
+          <span id="tab-cnt-polls" class="nav-pill">—</span>
+        </button>
+        <button type="button" class="topic-nav-btn" data-lec-tab="qa">
+          <span>❓ שאלות והערות</span>
+          <span id="tab-cnt-qa" class="nav-pill">0</span>
+        </button>
+        <button type="button" class="topic-nav-btn" data-lec-tab="all">
+          <span>🌐 הצג הכל יחד</span>
+        </button>
+      </nav>
+
+      <!-- PANE 1: ATTENDANCE, PHOTO CHECK, ROSTER & SPREADSHEETS -->
+      <div class="lec-topic-pane" data-lec-pane="attendance">
         <div class="card">
           <div class="between">
-            <h2 style="margin:0">נוכחות חיה</h2>
-            <div id="att-ratio" style="font-size:1.25rem;font-weight:800"></div>
+            <h2 style="margin:0">ניטור נוכחות כיתתית בזמן אמת</h2>
+            <div id="att-ratio" style="font-size:1.25rem;font-weight:800;color:var(--primary)"></div>
           </div>
           <div class="progress" style="margin:10px 0"><div id="att-progress" style="width:0%"></div></div>
-          <div class="row" style="margin-bottom:10px">
-            <span class="badge badge-primary">שמע: <strong id="cnt-sound">0</strong></span>
-            <span class="badge badge-warn">QR: <strong id="cnt-qr">0</strong></span>
-            <span class="badge badge-danger">דגלים: <strong id="cnt-flags">0</strong></span>
-            <span class="badge">איחור: <strong id="cnt-late">0</strong></span>
-            <span class="badge badge-success">Wi-Fi קמפוס: <strong id="cnt-wifi">0</strong></span>
+
+          <div class="stat-strip">
+            <div class="stat-tile tile-primary">
+              <div class="stat-val" id="cnt-sound">0</div>
+              <div class="stat-lbl">זיהוי קולי</div>
+            </div>
+            <div class="stat-tile tile-warn">
+              <div class="stat-val" id="cnt-qr">0</div>
+              <div class="stat-lbl">קוד סריקה</div>
+            </div>
+            <div class="stat-tile tile-success">
+              <div class="stat-val" id="cnt-wifi">0</div>
+              <div class="stat-lbl">רשת קמפוס</div>
+            </div>
+            <div class="stat-tile">
+              <div class="stat-val" id="cnt-late">0</div>
+              <div class="stat-lbl">איחורים</div>
+            </div>
+            <div class="stat-tile tile-danger">
+              <div class="stat-val" id="cnt-flags">0</div>
+              <div class="stat-lbl">דגלים לבדיקה</div>
+            </div>
           </div>
 
-          <div id="flags-panel" class="hidden" style="margin-bottom:12px">
-            <h3 style="color:var(--danger);font-size:0.95rem">רישומים מסומנים לבדיקה (לעולם אינם נדחים אוטומטית)</h3>
+          <div id="flags-panel" class="hidden" style="margin-bottom:14px">
+            <h3 style="color:var(--danger);font-size:0.95rem">רישומים מסומנים לבדיקת המרצה (אינם נדחים אוטומטית)</h3>
             <div id="flags-list"></div>
           </div>
 
-          <div style="padding:10px 12px;background:var(--surface-2);border-radius:10px;margin-bottom:12px">
-            <div class="between" style="flex-wrap:wrap;gap:8px">
-              <label for="photo-count-file" class="small" style="margin:0"><strong>אימות כמותי מתמונת כיתה (YOLO):</strong></label>
+          <div class="grid-2" style="margin-bottom:14px">
+            <!-- Sub-panel: Classroom Photo Headcount + Annotated Green Boxes -->
+            <div class="section-group" style="margin-bottom:0">
+              <h3 style="margin:0 0 6px;font-size:0.98rem">ספירה אוטומטית מתמונת כיתה (ללא זיהוי פנים)</h3>
+              <p class="small muted" style="margin:0 0 8px">העלו תמונה של האולם — המערכת תסמן מסגרת ירוקה ומספר מעל כל תלמיד ותשווה למספר הנרשמים:</p>
               <div class="row">
-                <input id="photo-count-file" type="file" accept="image/*,.png,.jpg,.jpeg,.webp" capture="environment" style="width:auto;max-width:230px;padding:6px">
+                <input id="photo-count-file" type="file" accept="image/*,.png,.jpg,.jpeg,.webp" capture="environment" style="flex:1;padding:6px">
                 <button type="button" id="btn-photo-count" class="btn btn-sm btn-primary">ספור אנשים בתמונה</button>
               </div>
+              <div id="photo-count-box" class="alert small hidden" style="margin:8px 0 0"></div>
+              <div id="photo-annotated-wrap" class="hidden" style="margin-top:10px">
+                <div class="between small muted">
+                  <span><strong>זיהוי חזותי באולם:</strong> מסגרות ירוקות ממוספרות (התמונה אינה נשמרת בשרת)</span>
+                  <button type="button" id="btn-hide-photo-preview" class="btn btn-sm">הסתר תמונה</button>
+                </div>
+                <img id="photo-annotated-img" class="annotated-preview" alt="תמונת כיתה עם מסגרות ירוקות סביב הסטודנטים שזוהו">
+              </div>
             </div>
-            <div id="photo-count-box" class="alert small hidden" style="margin:8px 0 0"></div>
-          </div>
 
-          <div style="padding:10px 12px;background:var(--surface-2);border-radius:10px;margin-bottom:12px">
-            <div class="between" style="flex-wrap:wrap;gap:8px">
-              <label for="roster-file" class="small" style="margin:0"><strong>רשימת תלמידים (CSV / Excel):</strong></label>
+            <!-- Sub-panel: Class Roster Import & Missing Students -->
+            <div class="section-group" style="margin-bottom:0">
+              <h3 style="margin:0 0 6px;font-size:0.98rem">רשימת תלמידים ומעקב חסרים (אקסל / CSV)</h3>
+              <p class="small muted" style="margin:0 0 8px">העלו רשימת שמות או ת״ז כדי לעדכן את גודל הכיתה ולראות מיד מי טרם נרשם:</p>
               <div class="row">
-                <input id="roster-file" type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="width:auto;max-width:230px;padding:6px">
-                <button type="button" id="btn-upload-roster" class="btn btn-sm btn-primary">עדכן רשימה בשיעור</button>
+                <input id="roster-file" type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="flex:1;padding:6px">
+                <button type="button" id="btn-upload-roster" class="btn btn-sm btn-primary">עדכן רשימה</button>
               </div>
-            </div>
-            <div id="roster-msg" class="small hidden" style="margin-top:6px"></div>
-            <div id="roster-panel" class="hidden" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border)">
-              <div class="between">
-                <span id="roster-summary" class="small"></span>
-                <button type="button" id="btn-clear-roster" class="btn btn-sm">נקה רשימה</button>
+              <div id="roster-msg" class="small hidden" style="margin-top:6px"></div>
+              <div id="roster-panel" class="hidden" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border)">
+                <div class="between">
+                  <span id="roster-summary" class="small"></span>
+                  <button type="button" id="btn-clear-roster" class="btn btn-sm">נקה רשימה</button>
+                </div>
+                <div id="roster-missing-list" class="small muted" style="margin-top:6px"></div>
               </div>
-              <div id="roster-missing-list" class="small muted" style="margin-top:6px"></div>
             </div>
           </div>
 
           <div class="between" style="margin-bottom:8px">
-            <h3 style="margin:0;font-size:0.95rem">גיליון נוכחות חי</h3>
+            <h3 style="margin:0;font-size:1rem">גיליון נוכחות חי והורדה לקובץ</h3>
             <div class="row">
-              <a id="btn-export-csv" class="btn btn-sm" href="#">CSV</a>
-              <a id="btn-export-xlsx" class="btn btn-sm" href="#">XLSX</a>
+              <a id="btn-export-csv" class="btn btn-sm" href="#">הורד CSV לשיעור זה</a>
+              <a id="btn-export-xlsx" class="btn btn-sm btn-primary" href="#">הורד אקסל מלא (XLSX)</a>
             </div>
           </div>
-          <div class="table-wrap" style="max-height:280px;overflow-y:auto">
+          <div class="table-wrap" style="max-height:320px;overflow-y:auto">
             <table>
               <thead>
                 <tr>
-                  <th>ת״ז</th><th>שם</th><th>שעה</th><th>שיטה</th><th>איחור</th><th>דגלים</th><th>Signal dB</th>
+                  <th>ת״ז</th><th>שם מלא</th><th>שעת רישום</th><th>שיטת זיהוי</th><th>איחור</th><th>דגלים לבדיקה</th><th>עוצמת אות</th>
                 </tr>
               </thead>
               <tbody id="att-tbody"></tbody>
             </table>
           </div>
         </div>
+      </div>
 
-        <!-- Reactions & Topics Card -->
-        <div>
+      <!-- PANE 2: CLASS UNDERSTANDING & LESSON TOPICS -->
+      <div class="lec-topic-pane pane-hidden" data-lec-pane="understanding">
+        <div class="grid-2">
           <div id="reactions-card" class="card">
             <div class="between">
-              <h2 style="margin:0">תגובות סטודנטים (דקה אחרונה)</h2>
-              <span id="reactions-alert-badge" class="badge badge-danger hidden">מעל 15% לא הבינו!</span>
+              <h2 style="margin:0">תחושת הכיתה בדקה האחרונה</h2>
+              <span id="reactions-alert-badge" class="badge badge-danger hidden">מעל 15% סימנו שלא הבינו!</span>
             </div>
-            <div id="reactions-bars" style="margin-top:10px"></div>
+            <p class="small muted" style="margin:4px 0 12px">אחוז התלמידים הנוכחים שלחצו על כפתורי הקצב בדקה האחרונה:</p>
+            <div id="reactions-bars"></div>
           </div>
 
           <div class="card">
-            <h2>נושאים ורמת אי־הבנה</h2>
+            <h2>נושאי השיעור ורמת אי־הבנה בכל נושא</h2>
+            <p class="small muted" style="margin:4px 0 12px">אם מעל 30% מהכיתה יסמנו קושי בנושא מסוים תופיע התראה בולטת לחזרה על החומר:</p>
             <div id="lecturer-topics-list"></div>
           </div>
         </div>
       </div>
 
-      <!-- Polls + Questions + Comments -->
-      <div class="grid-2">
+      <!-- PANE 3: QUICK KISS POLLS -->
+      <div class="lec-topic-pane pane-hidden" data-lec-pane="polls">
         <div class="card">
-          <h2>סקר מהיר (A–D)</h2>
+          <h2>סקר מהיר בכיתה (תשובות א'–ד')</h2>
+          <p class="small muted" style="margin-top:0">אפשר להקליד שאלה ותשובות מותאמות אישית שיופיעו בטלפונים של התלמידים, או לפתוח סקר מיידי לשאלה בעל פה:</p>
           <div class="row" style="margin-bottom:8px">
-            <input id="poll-q-input" type="text" maxlength="300" placeholder="טקסט השאלה (אופציונלי — ניתן לשאול בעל פה)" style="flex:1">
+            <input id="poll-q-input" type="text" maxlength="300" placeholder="טקסט השאלה (אופציונלי — ניתן גם לשאול בעל פה)" style="flex:1">
             <button type="button" id="btn-open-poll" class="btn btn-primary">פתח סקר חדש</button>
           </div>
-          <div class="grid-2" style="margin-bottom:10px">
-            <input id="poll-opt-A" type="text" maxlength="120" placeholder="אופציה A (אופציונלי, למשל: כן)">
-            <input id="poll-opt-B" type="text" maxlength="120" placeholder="אופציה B (אופציונלי, למשל: לא)">
-            <input id="poll-opt-C" type="text" maxlength="120" placeholder="אופציה C (אופציונלי)">
-            <input id="poll-opt-D" type="text" maxlength="120" placeholder="אופציה D (אופציונלי)">
+          <div class="grid-2" style="margin-bottom:12px">
+            <input id="poll-opt-A" type="text" maxlength="120" placeholder="תשובה A (אופציונלי, למשל: כן)">
+            <input id="poll-opt-B" type="text" maxlength="120" placeholder="תשובה B (אופציונלי, למשל: לא)">
+            <input id="poll-opt-C" type="text" maxlength="120" placeholder="תשובה C (אופציונלי)">
+            <input id="poll-opt-D" type="text" maxlength="120" placeholder="תשובה D (אופציונלי)">
           </div>
-          <div id="poll-controls" class="row hidden" style="margin-bottom:10px">
-            <button type="button" id="btn-close-poll" class="btn btn-sm">סגור סקר</button>
-            <button type="button" id="btn-reveal-poll" class="btn btn-sm btn-success">חשוף תוצאות</button>
-            <button type="button" id="btn-ask-again" class="btn btn-sm btn-warn">שאל שוב (סבב נוסף)</button>
+          <div id="poll-controls" class="row hidden" style="margin-bottom:12px">
+            <button type="button" id="btn-close-poll" class="btn btn-sm">סגור הצבעה</button>
+            <button type="button" id="btn-reveal-poll" class="btn btn-sm btn-success">חשוף תוצאות במקרן ובטלפונים</button>
+            <button type="button" id="btn-ask-again" class="btn btn-sm btn-warn">פתח סבב נוסף להשוואה</button>
           </div>
           <div id="poll-results-box" class="muted small">אין סקר פעיל כרגע.</div>
         </div>
-
-        <div class="card">
-          <div class="between">
-            <h2 style="margin:0">שאלות אנונימיות (גלוי למרצה בלבד)</h2>
-            <span id="q-grouping-badge" class="badge"></span>
-          </div>
-          <div id="questions-box" style="margin-top:10px"></div>
-        </div>
       </div>
 
-      <div class="card">
-        <h2>הערות אנונימיות על השיעור</h2>
-        <div id="comments-box" class="muted small">אין הערות עדיין.</div>
+      <!-- PANE 4: GROUPED QUESTIONS & ANONYMOUS COMMENTS -->
+      <div class="lec-topic-pane pane-hidden" data-lec-pane="qa">
+        <div class="grid-2">
+          <div class="card">
+            <div class="between">
+              <h2 style="margin:0">שאלות אנונימיות מהכיתה</h2>
+              <span id="q-grouping-badge" class="badge"></span>
+            </div>
+            <p class="small muted" style="margin:4px 0 10px">השאלות גלויות למרצה בלבד ומקובצות אוטומטית לפי נושאים דומים:</p>
+            <div id="questions-box"></div>
+          </div>
+
+          <div class="card">
+            <h2>הערות ומשוב חופשי על השיעור</h2>
+            <p class="small muted" style="margin:4px 0 10px">כולל הערות שנשלחו בזמן השיעור או הסתנכרנו אוטומטית מטלפונים ללא קליטה:</p>
+            <div id="comments-box" class="muted small">אין הערות עדיין.</div>
+          </div>
+        </div>
       </div>
     </section>
   </main>

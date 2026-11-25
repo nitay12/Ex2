@@ -220,20 +220,27 @@
           suggestion: $(`sub-sug-${sid}-${ci}`).value,
         }));
         const scoreVal = Number($(`sub-score-${sid}`).value);
-        await N.api(`/api/lecturer/submissions/${sid}/review`, {
-          lecturerKey: key,
-          method: 'PUT',
-          json: {
-            review: {
-              score: Number.isFinite(scoreVal) ? scoreVal : sub.review.score,
-              summary: $(`sub-sum-${sid}`).value,
-              peer_comparison_paragraph: $(`sub-cmp-${sid}`).value,
-              comparison_table: sub.review.comparison_table || [],
-              criteria,
+        btn.disabled = true;
+        try {
+          await N.api(`/api/lecturer/submissions/${sid}/review`, {
+            lecturerKey: key,
+            method: 'PUT',
+            json: {
+              review: {
+                score: Number.isFinite(scoreVal) ? scoreVal : sub.review.score,
+                summary: $(`sub-sum-${sid}`).value,
+                peer_comparison_paragraph: $(`sub-cmp-${sid}`).value,
+                comparison_table: sub.review.comparison_table || [],
+                criteria,
+              },
             },
-          },
-        });
-        await loadExerciseDetail(ex.id);
+          });
+          await loadExerciseDetail(ex.id);
+        } catch (err) {
+          alert(err.message);
+        } finally {
+          btn.disabled = false;
+        }
       });
     });
 
@@ -241,12 +248,19 @@
       btn.addEventListener('click', async () => {
         const sid = Number(btn.dataset.hideSub);
         const hidden = btn.dataset.hideVal === '1';
-        await N.api(`/api/lecturer/submissions/${sid}/review`, {
-          lecturerKey: key,
-          method: 'PUT',
-          json: { hidden },
-        });
-        await loadExerciseDetail(ex.id);
+        btn.disabled = true;
+        try {
+          await N.api(`/api/lecturer/submissions/${sid}/review`, {
+            lecturerKey: key,
+            method: 'PUT',
+            json: { hidden },
+          });
+          await loadExerciseDetail(ex.id);
+        } catch (err) {
+          alert(err.message);
+        } finally {
+          btn.disabled = false;
+        }
       });
     });
   }

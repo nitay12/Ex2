@@ -6,6 +6,13 @@ window.Nochach = (() => {
   const LS_RECEIPTS = 'nochach_hw_receipts';
   const SS_LKEY = 'nochach_lecturer_key';
 
+  // Ensure any previously installed Service Worker refreshes immediately so cached scripts never go stale
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.getRegistrations().then((regs) => {
+      regs.forEach((r) => r.update().catch(() => {}));
+    }).catch(() => {});
+  }
+
   function esc(v) {
     return String(v ?? '')
       .replace(/&/g, '&amp;')
@@ -111,6 +118,29 @@ window.Nochach = (() => {
     return q ? `${path}?${q}` : path;
   }
 
+  function translateError(raw) {
+    const msg = String(raw || '').trim();
+    if (msg.includes('NOCHACH_LLM_API_KEY') || msg.includes('LLM not configured')) {
+      return 'טרם הוגדר מפתח בינה מלאכותית — פתחו את חלונית הגדרת המפתחות בראש העמוד, הדביקו מפתח ולחצו שמור (NOCHACH_LLM_API_KEY)';
+    }
+    if (msg.includes('NOCHACH_STT_API_KEY') || msg.includes('Transcription not configured')) {
+      return 'טרם הוגדר מפתח לתמלול הקלטות — הגדירו מפתח תמלול בחלונית ההגדרות בראש העמוד';
+    }
+    if (msg === 'end the lesson first') {
+      return 'יש לסיים תחילה את השיעור הפעיל לפני העלאת הקלטת וידאו';
+    }
+    if (msg === 'upload slides with readable text first') {
+      return 'לא נמצא טקסט שמור במצגת — בחרו קובץ מצגת (PDF או PPTX) ולחצו תחילה על "העלה שקפים" או בחרו קובץ ולחצו "סכם מצגת"';
+    }
+    if (msg === 'lecturer key required') {
+      return 'מפתח המרצה חסר או שגוי — היכנסו דרך הקישור הפרטי של המרצה';
+    }
+    if (msg === 'slides file must be a PDF or PPTX') {
+      return 'קובץ המצגת חייב להיות בפורמט PDF או PowerPoint (PPTX)';
+    }
+    return msg;
+  }
+
   async function api(url, opts = {}) {
     const headers = Object.assign({}, opts.headers || {});
     if (opts.lecturerKey) headers['X-Lecturer-Key'] = opts.lecturerKey;
@@ -120,12 +150,26 @@ window.Nochach = (() => {
       headers['Content-Type'] = 'application/json';
       body = JSON.stringify(opts.json);
     }
-    const res = await fetch(url, { method: opts.method || (body ? 'POST' : 'GET'), headers, body });
+    let res;
+    try {
+      res = await fetch(url, {
+        method: opts.method || (body ? 'POST' : 'GET'),
+        headers,
+        body,
+        cache: 'no-store',
+      });
+    } catch (netErr) {
+      const err = new Error('אין תקשורת עם השרת — ודאו שהשרת פועל ברקע ונסו שוב');
+      err.isNetwork = true;
+      throw err;
+    }
     const text = await res.text();
     let data = null;
     try { data = text ? JSON.parse(text) : null; } catch { data = text; }
     if (!res.ok) {
-      const err = new Error((data && data.detail) || `HTTP ${res.status}`);
+      const rawDetail = (data && data.detail) || `שגיאת שרת (${res.status})`;
+      const err = new Error(translateError(rawDetail));
+      err.rawDetail = rawDetail;
       err.status = res.status;
       err.data = data;
       throw err;

@@ -3,23 +3,25 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>נוכח – כניסת סטודנטים</title>
+  <title>נוכח – אפליקציית סטודנט</title>
   <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-inner">
-      <div class="brand"><span class="brand-dot"></span><span>נוכח</span></div>
+      <div class="brand"><span class="brand-dot"></span><span>נוכח · סטודנט</span></div>
       <div id="student-chip" class="row small"></div>
     </div>
   </header>
 
   <main class="container">
     <div id="offline-banner" class="alert alert-warn small hidden"></div>
-    <nav class="tabs" aria-label="ניווט ראשי">
-      <button type="button" class="tab-btn active" data-tab="live">שיעור חי</button>
-      <button type="button" class="tab-btn" data-tab="lessons">שיעורים קודמים</button>
-      <button type="button" class="tab-btn" data-tab="homework">מטלות בית</button>
+
+    <!-- Main Topic Worlds -->
+    <nav class="tabs" aria-label="ניווט ראשי לפי נושאים">
+      <button type="button" class="tab-btn active" data-tab="live">🟢 שיעור חי</button>
+      <button type="button" class="tab-btn" data-tab="lessons">📚 סיכומים</button>
+      <button type="button" class="tab-btn" data-tab="homework">📝 מטלות בית</button>
     </nav>
 
     <!-- Tab 1: Live Lesson & Check-in -->
@@ -28,10 +30,10 @@
 
       <!-- Identity setup card -->
       <div id="setup-card" class="card hidden">
-        <h2>פרטים אישיים (חד־פעמי)</h2>
-        <p class="muted">המערכת שומרת את שמך ותעודת הזהות בטלפון בלבד כדי שלא תצטרך להקליד בכל שיעור.</p>
+        <h2>הגדרה חד־פעמית של פרטים</h2>
+        <p class="muted">הפרטים נשמרים בטלפון שלך בלבד כדי שבכל שיעור תוכל/י לסמן נוכחות בלחיצה אחת.</p>
         <form id="setup-form">
-          <label for="setup-id">תעודת זהות</label>
+          <label for="setup-id">מספר תעודת זהות</label>
           <input id="setup-id" type="text" inputmode="numeric" maxlength="9" placeholder="9 ספרות (כולל ספרת ביקורת)" required>
           <div id="setup-id-err" class="small" style="color:var(--danger)"></div>
 
@@ -53,31 +55,31 @@
         </div>
         <div class="between muted small" style="margin-bottom:12px">
           <span>מחובר/ת כ־<strong id="ci-who"></strong></span>
-          <button type="button" id="btn-not-you" class="btn btn-sm">לא את/ה?</button>
+          <button type="button" id="btn-not-you" class="btn btn-sm">החלף פרטים</button>
         </div>
 
         <div id="ci-state-idle">
           <div class="alert alert-info small">
-            <strong>פרטיות מלאה:</strong> המיקרופון מאזין רק לצליל קוד השיעור ועוצר מיד לאחר הקליטה — האפליקציה לעולם אינה מקליטה או שומרת שמע.
+            <strong>שמירה מלאה על פרטיות:</strong> המיקרופון מזהה את צליל הקוד של הכיתה ועוצר מיד — האפליקציה לעולם לא מקליטה ולא שומרת קול.
           </div>
-          <button type="button" id="btn-im-here" class="btn btn-primary btn-giant">אני כאן</button>
+          <button type="button" id="btn-im-here" class="btn btn-primary btn-giant">אני כאן בכיתה ✓</button>
         </div>
 
         <div id="ci-state-listening" class="hidden" style="text-align:center">
           <div class="pulse-ring"></div>
-          <h3 style="margin-bottom:4px">מאזין לשידור השיעור...</h3>
-          <p class="muted small">יש להשאיר את המסך דלוק לכמה שניות (<span id="listen-sec">25</span> שנ')</p>
+          <h3 style="margin-bottom:4px">מאזין לקוד השיעור...</h3>
+          <p class="muted small">יש להשאיר את המסך פתוח לכמה שניות (<span id="listen-sec">25</span> שנ')</p>
           <div class="progress" style="margin:10px 0 14px"><div id="listen-bar" style="width:0%"></div></div>
-          <button type="button" id="btn-cancel-listen" class="btn btn-sm">עצור</button>
+          <button type="button" id="btn-cancel-listen" class="btn btn-sm">עצור האזנה</button>
         </div>
 
         <div id="ci-state-mic-blocked" class="hidden">
           <div class="alert alert-warn">
-            <strong>הגישה למיקרופון חסומה בדפדפן</strong>
+            <strong>יש לאפשר גישה למיקרופון בדפדפן</strong>
             <ol style="margin:8px 0 0;padding-right:18px" class="small">
-              <li>לחצו על סמל המנעול / הגדרות האתר בשורת הכתובת.</li>
-              <li>שנו את הרשאת ה<strong>מיקרופון</strong> ל־<strong>אפשר (Allow)</strong>.</li>
-              <li>באייפון (Safari): הגדרות ← Safari ← מיקרופון ← אפשר.</li>
+              <li>לחצו על סמל המנעול או ההגדרות בשורת הכתובת למעלה.</li>
+              <li>שנו את הרשאת ה<strong>מיקרופון</strong> ל־<strong>אפשר</strong>.</li>
+              <li>באייפון: הגדרות ← דפדפן ← מיקרופון ← אפשר.</li>
             </ol>
           </div>
           <button type="button" id="btn-retry-mic" class="btn btn-primary" style="width:100%">אישרתי, נסה שוב</button>
@@ -85,28 +87,28 @@
 
         <div id="ci-state-couldnt-hear" class="hidden">
           <div class="alert alert-warn">
-            <strong>לא הצלחתי לשמוע את הקוד</strong>
-            <p class="small" style="margin:6px 0 0">נסו לכוון את הטלפון לכיוון המרצה, או בקשו מהמרצה להציג את קוד ה־QR על המקרן.</p>
+            <strong>הקוד הקולי לא נקלט</strong>
+            <p class="small" style="margin:6px 0 0">נסו לקרב או לכוון את הטלפון לכיוון המרצה, או סרקו את הקוד שעל המקרן.</p>
           </div>
           <div class="row">
             <button type="button" id="btn-try-again" class="btn btn-primary" style="flex:1">נסה שוב</button>
-            <button type="button" id="btn-ask-qr" class="btn" style="flex:1">בקש מהמרצה QR</button>
+            <button type="button" id="btn-ask-qr" class="btn" style="flex:1">רישום בסריקת קוד</button>
           </div>
           <div id="qr-hint" class="alert alert-info small hidden" style="margin-top:10px">
-            בקשו מהמרצה לפתוח את קוד ה־QR במקרן, וסרקו אותו באמצעות מצלמת הטלפון הרגילה.
+            בקשו מהמרצה להציג את קוד הסריקה על המקרן, וסרקו אותו במצלמת הטלפון הרגילה.
           </div>
         </div>
 
         <div id="ci-state-closed" class="hidden">
           <div class="alert alert-warn">
-            <strong>חלון הנוכחות נסגר</strong>
-            <p id="ci-closed-msg" class="small" style="margin:6px 0 0">יש לפנות למרצה לפתיחה מחדש או לסריקת QR.</p>
+            <strong>חלון רישום הנוכחות נסגר</strong>
+            <p id="ci-closed-msg" class="small" style="margin:6px 0 0">יש לפנות למרצה לפתיחה מחדש או לסריקת קוד מהמקרן.</p>
           </div>
         </div>
 
         <div id="ci-state-already" class="hidden">
           <div class="alert alert-success">
-            <strong>כבר נרשמת לשיעור זה</strong>
+            <strong>כבר נרשמת לשיעור זה ✓</strong>
             <div id="ci-already-time" class="small" style="margin-top:4px"></div>
           </div>
         </div>
@@ -120,44 +122,45 @@
       <!-- No live lesson -->
       <div id="no-lesson-card" class="card hidden" style="text-align:center">
         <h2>אין שיעור פעיל כרגע</h2>
-        <p class="muted">כשהמרצה יתחיל שיעור, כפתור הרישום יופיע כאן אוטומטית. בינתיים ניתן לעבור לשיעורים קודמים או למטלות בית.</p>
-        <div class="row" style="justify-content:center;margin-top:10px">
-          <button type="button" id="btn-go-lessons" class="btn btn-primary btn-sm">תשובות וסיכומים משיעורים קודמים</button>
-          <button type="button" id="btn-go-homework" class="btn btn-sm">מטלות בית</button>
+        <p class="muted">ברגע שהמרצה יפתח שיעור, כפתור הרישום יופיע כאן אוטומטית. בינתיים אפשר לצפות בסיכומי שיעורים או להגיש מטלות בית.</p>
+        <div class="row" style="justify-content:center;margin-top:12px">
+          <button type="button" id="btn-go-lessons" class="btn btn-primary btn-sm">סיכומים ותשובות משיעורים קודמים</button>
+          <button type="button" id="btn-go-homework" class="btn btn-sm">מטלות בית וציונים</button>
         </div>
       </div>
 
-      <!-- Success + Live participation (when checked in with token) -->
+      <!-- Success + Live participation (Organized cleanly by Topics!) -->
       <div id="live-panel" class="hidden">
         <div id="checkin-success-banner" class="alert alert-success hidden">
           <strong>נוכחותך נרשמה בהצלחה!</strong>
           <span id="checkin-success-note" class="small"></span>
         </div>
 
-        <div class="card">
+        <div class="card student-hero-status">
           <div class="between">
             <div>
-              <span class="badge badge-success">נוכחות אושרה</span>
-              <h2 id="live-lesson-title" style="margin:6px 0 0"></h2>
+              <span class="badge badge-success">נוכחות אושרה ✓</span>
+              <h2 id="live-lesson-title" style="margin:6px 0 2px"></h2>
+              <div id="live-current-topic-pill" class="small muted"></div>
             </div>
-            <span class="badge">טוקן אנונימי פעיל</span>
+            <span class="badge badge-primary">השתתפות אנונימית</span>
           </div>
         </div>
 
-        <!-- Quick Poll -->
-        <div id="poll-card" class="card hidden">
+        <!-- Pinned Poll Area (Always surfaces at top when lecturer opens or reveals a poll!) -->
+        <div id="poll-card" class="card hidden" style="border-color:var(--primary)">
           <div class="between">
-            <h3 style="margin:0">סקר מהיר</h3>
+            <h3 style="margin:0;color:var(--primary)">🗳️ סקר כיתתי פתוח כעת!</h3>
             <span id="poll-round-badge" class="badge badge-primary"></span>
           </div>
-          <p id="poll-question" style="margin:8px 0;font-weight:600"></p>
+          <p id="poll-question" style="margin:8px 0;font-weight:700"></p>
           <div class="poll-choices" id="poll-choices">
             <button type="button" class="choice-btn" data-choice="A"><strong>A</strong><span class="choice-sub small muted"></span></button>
             <button type="button" class="choice-btn" data-choice="B"><strong>B</strong><span class="choice-sub small muted"></span></button>
             <button type="button" class="choice-btn" data-choice="C"><strong>C</strong><span class="choice-sub small muted"></span></button>
             <button type="button" class="choice-btn" data-choice="D"><strong>D</strong><span class="choice-sub small muted"></span></button>
           </div>
-          <div class="small muted" style="margin:6px 0 4px">רמת ביטחון (אופציונלי):</div>
+          <div class="small muted" style="margin:6px 0 4px">עד כמה את/ה בטוח/ה בתשובה? (אופציונלי):</div>
           <div class="conf-pills" id="conf-pills">
             <button type="button" class="conf-btn" data-conf="guess">מנחש/ת</button>
             <button type="button" class="conf-btn" data-conf="fairly">די בטוח/ה</button>
@@ -166,62 +169,76 @@
           <div id="poll-saved-msg" class="small muted" style="margin-top:8px"></div>
         </div>
 
-        <!-- Revealed Poll Results -->
         <div id="revealed-poll-card" class="card hidden">
-          <h3>תוצאות הסקר (נחשפו על ידי המרצה)</h3>
+          <h3>📊 תוצאות הסקר בכיתה</h3>
           <div id="revealed-poll-body"></div>
         </div>
 
-        <!-- Reactions -->
-        <div class="card">
-          <h3>סימון מהיר למרצה (אנונימי)</h3>
-          <div class="reaction-grid">
-            <button type="button" class="reaction-btn" data-react="confused">לא הבנתי</button>
-            <button type="button" class="reaction-btn" data-react="slower">לאט יותר</button>
-            <button type="button" class="reaction-btn" data-react="example">דוגמה</button>
+        <!-- Inner Topic Bar for Student Participation -->
+        <nav class="topic-nav compact" aria-label="נושאי השתתפות בשיעור">
+          <button type="button" class="topic-nav-btn active" data-stu-tab="pace">✋ קצב והבנה</button>
+          <button type="button" class="topic-nav-btn" data-stu-tab="ask">❓ שאלה למרצה</button>
+          <button type="button" class="topic-nav-btn" data-stu-tab="feedback">💬 הערה ומשוב</button>
+        </nav>
+
+        <!-- Student Topic Pane 1: Pace & Topics -->
+        <div class="stu-topic-pane" data-stu-pane="pace">
+          <div class="card">
+            <h3>סימון מהיר למרצה (בעילום שם)</h3>
+            <p class="small muted" style="margin-top:0">לחצו אם קצב ההסבר מהיר מדי או שנדרשת דוגמה נוספת:</p>
+            <div class="reaction-grid">
+              <button type="button" class="reaction-btn" data-react="confused"><span class="reaction-icon">😕</span>לא הבנתי</button>
+              <button type="button" class="reaction-btn" data-react="slower"><span class="reaction-icon">🐢</span>לאט יותר</button>
+              <button type="button" class="reaction-btn" data-react="example"><span class="reaction-icon">💡</span>אפשר דוגמה?</button>
+            </div>
+            <div id="reaction-ack" class="small muted" style="margin-top:8px;min-height:1.2em"></div>
           </div>
-          <div id="reaction-ack" class="small muted" style="margin-top:8px;min-height:1.2em"></div>
-        </div>
 
-        <!-- Topics & Topic confusion -->
-        <div id="topics-card" class="card hidden">
-          <h3>נושאי השיעור</h3>
-          <p class="small muted" style="margin-top:0">אם לא הבנת נושא מסוים, סמנ/י כאן — המרצה יקבל התראה כללית אם מעל 30% מהכיתה יסמנו.</p>
-          <div id="student-topics-list"></div>
-        </div>
-
-        <!-- Live Question -->
-        <div class="card">
-          <h3>שאלה אנונימית למרצה</h3>
-          <p class="small muted" style="margin-top:0">השאלה גלויה רק למרצה ונשמרת אנונימית.</p>
-          <form id="question-form">
-            <textarea id="question-text" maxlength="500" placeholder="כתבו שאלה כאן..."></textarea>
-            <button type="submit" class="btn btn-primary" style="margin-top:8px;width:100%">שלח שאלה</button>
-          </form>
-          <div id="question-notice" class="alert alert-info small hidden" style="margin-top:10px"></div>
-          <div id="question-clarification" class="alert alert-success hidden" style="margin-top:8px">
-            <strong>הבהרה מיידית עבורך (אישית, לא נשלחת למרצה):</strong>
-            <div id="question-clarification-text" style="margin-top:4px"></div>
+          <div id="topics-card" class="card hidden">
+            <h3>סימון קושי לפי נושאי השיעור</h3>
+            <p class="small muted" style="margin-top:0">סמנו נושא שלא היה ברור — אם מעל 30% מהכיתה יסמנו, המרצה יקבל התראה לחזור עליו:</p>
+            <div id="student-topics-list"></div>
           </div>
         </div>
 
-        <!-- Live Comment -->
-        <div class="card">
-          <h3>הערה אנונימית על השיעור</h3>
-          <form id="live-comment-form">
-            <textarea id="live-comment-text" maxlength="1000" placeholder="משוב, קצב, בקשה להמשך..."></textarea>
-            <button type="submit" class="btn" style="margin-top:8px;width:100%">שלח הערה</button>
-          </form>
-          <div id="live-comment-ack" class="small muted" style="margin-top:6px"></div>
+        <!-- Student Topic Pane 2: Ask Anonymous Question -->
+        <div class="stu-topic-pane pane-hidden" data-stu-pane="ask">
+          <div class="card">
+            <h3>שאלה אנונימית למרצה + הבהרה מיידית</h3>
+            <p class="small muted" style="margin-top:0">השאלה נשלחת בעילום שם למרצה, ובמקביל המערכת תנסה לתת לך הבהרה קצרה ומיידית לעזרה ראשונית:</p>
+            <form id="question-form">
+              <textarea id="question-text" maxlength="500" placeholder="כתבו כאן את השאלה שלכם..."></textarea>
+              <button type="submit" class="btn btn-primary" style="margin-top:8px;width:100%">שלח שאלה בעילום שם</button>
+            </form>
+            <div id="question-notice" class="alert alert-info small hidden" style="margin-top:10px"></div>
+            <div id="question-clarification" class="alert alert-success hidden" style="margin-top:8px">
+              <strong>הבהרה מיידית עבורך (אישית):</strong>
+              <div id="question-clarification-text" style="margin-top:4px"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Student Topic Pane 3: Comments & Suggestions (Online / Offline) -->
+        <div class="stu-topic-pane pane-hidden" data-stu-pane="feedback">
+          <div class="card">
+            <h3>הערה או הצעה לשיפור השיעור</h3>
+            <p class="small muted" style="margin-top:0">ניתן לכתוב גם ללא חיבור לאינטרנט — ההערה תישמר במכשיר ותישלח אוטומטית כשהרשת תחזור:</p>
+            <form id="live-comment-form">
+              <textarea id="live-comment-text" maxlength="1000" placeholder="משוב על הקצב, הצעה לשיפור או בקשה להמשך..."></textarea>
+              <button type="submit" class="btn btn-primary" style="margin-top:8px;width:100%">שלח הערה אנונימית</button>
+            </form>
+            <div id="live-comment-ack" class="small muted" style="margin-top:6px"></div>
+          </div>
         </div>
       </div>
     </section>
 
-    <!-- Tab 2: Past Lessons (Approved Answers, Focused Summaries, Post-class Comments) -->
+    <!-- Tab 2: Past Lessons (Slides Summary, Focused Summaries, Approved Answers, Offline Comments) -->
     <section id="tab-lessons" class="hidden">
       <div class="card">
-        <h2>שיעורים קודמים — תשובות וסיכומים</h2>
-        <label for="past-lesson-select">בחר/י שיעור</label>
+        <h2>סיכומי שיעורים, מצגות ותשובות מאושרות</h2>
+        <p class="small muted" style="margin-top:0">בחרו שיעור כדי לקרוא את סיכום המצגת, הסברים לנושאים מורכבים ותשובות המרצה, או להוסיף הערה:</p>
+        <label for="past-lesson-select">בחירת שיעור</label>
         <select id="past-lesson-select"></select>
       </div>
       <div id="past-lesson-detail"></div>
@@ -230,13 +247,13 @@
     <!-- Tab 3: Homework -->
     <section id="tab-homework" class="hidden">
       <div class="alert alert-info small">
-        <strong>בדיקה והשוואה חכמה (AI + OCR):</strong> העלאת PDF (כולל סרוק) או תמונה, ציון ומשוב עמוק עם השוואה מפורשת לכיתה.
+        <strong>הגשת מטלות ומשוב השוואתי:</strong> העלו קובץ PDF (רגיל או סרוק) או תמונה מצולמת של הפתרון, וקבלו לאחר הבדיקה ציון, דירוג והשוואה מפורטת לממוצע ולפתרונות המובילים בכיתה.
       </div>
       <div id="homework-list"></div>
     </section>
 
     <footer class="subtle">
-      <a href="/diag">בדיקת קליטת שמע (אבחון)</a>
+      <a href="/diag">בדיקת עוצמת קליטת שמע במכשיר</a>
     </footer>
   </main>
 

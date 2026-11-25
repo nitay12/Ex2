@@ -49,6 +49,10 @@ class FakeLLM:
         self._call("summarize", transcript)
         return "סיכום השיעור"
 
+    def summarize_slides(self, slides, topics):
+        self._call("summarize_slides", slides)
+        return "סיכום המצגת"
+
     def suggest_topics(self, segments):
         self._call("suggest_topics", segments)
         return self.topics
@@ -102,7 +106,12 @@ class FakeDetector:
 
     def count_people(self, image_bytes: bytes) -> dict:
         self.calls += 1
-        return {"count": self.count, "confidence_avg": 0.91, "model": "yolov8n.pt"}
+        return {
+            "count": self.count,
+            "confidence_avg": 0.91,
+            "model": "yolov8n.pt",
+            "annotated_image": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/",
+        }
 
 
 def make_id(base: int) -> str:

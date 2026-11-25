@@ -5,6 +5,8 @@ import csv
 import io
 import re
 import shutil
+import xml.etree.ElementTree as ET
+import zipfile
 from pathlib import Path
 from typing import Callable
 
@@ -148,6 +150,56 @@ def extract_assignment_text(
     except Exception:
         return ""
     return (ocr(img) or "").strip()
+
+
+def pptx_text(data: bytes) -> str:
+    """Extract text from a PowerPoint .pptx archive in slide order."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as zf:
+            names = zf.namelist()
+            if "ppt/presentation.xml" not in names:
+                raise HTTPException(422, "slides file must be a PDF or PPTX")
+            slide_files = []
+            for name in names:
+                m = re.fullmatch(r"ppt/slides/slide(\d+)\.xml", name)
+                if m:
+                    slide_files.append((int(m.group(1)), name))
+            slide_files.sort()
+            slides_out: list[str] = []
+            for idx, name in slide_files:
+                root = ET.fromstring(zf.read(name))
+                lines: list[str] = []
+                for para in root.iter():
+                    if para.tag.endswith("}p") or para.tag == "p":
+                        runs = [el.text for el in para.iter() if (el.tag.endswith("}t") or el.tag == "t") and el.text]
+                        line = "".join(runs).strip()
+                        if line:
+                            lines.append(line)
+                if lines:
+                    slides_out.append(f"[שקף {idx}]\n" + "\n".join(lines))
+            return "\n\n".join(slides_out).strip()
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(422, f"invalid PPTX presentation: {exc}") from exc
+
+
+def read_slides_upload(
+    upload: UploadFile,
+    max_mb: int,
+    ocr_fn: Callable | None = None,
+) -> tuple[bytes, str, str]:
+    """Read lecture slides (.pdf or .pptx) and extract text (with OCR fallback for scanned PDFs)."""
+    data = upload.file.read(max_mb * 1024 * 1024 + 1)
+    if len(data) > max_mb * 1024 * 1024:
+        raise HTTPException(413, f"file larger than {max_mb} MB")
+    if data.startswith(b"%PDF"):
+        text = extract_assignment_text(data, "application/pdf", ocr_fn)
+        return data, ".pdf", text
+    if data.startswith(b"PK\x03\x04"):
+        text = pptx_text(data)
+        return data, ".pptx", text
+    raise HTTPException(422, "slides file must be a PDF or PPTX")
 
 
 def safe_ext(filename: str | None, default: str) -> str:

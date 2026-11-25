@@ -42,6 +42,45 @@
         <div id="rep-err" class="alert alert-warn small hidden" style="margin-top:10px"></div>
       </div>
 
+      <!-- AI Keys & Environment Status -->
+      <details id="ai-config-card" class="card">
+        <summary class="between" style="cursor:pointer;list-style:none;font-weight:700">
+          <span>הגדרת מפתחות API למודלי AI (סיכום מצגת, הקלטה ומטלות)</span>
+          <div id="ai-status-badges" class="row"></div>
+        </summary>
+        <form id="ai-config-form" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border)">
+          <p class="small muted" style="margin-top:0">
+            הדביקו כאן את מפתח ה-API ולחצו <strong>שמור והפעל מפתחות AI</strong> — המפתח נשמר מקומית ב-<code>data/ai_config.json</code> ומופעל מיד ללא הפעלה מחדש של השרת (לחלופין ניתן להגדיר בקובץ <code>.env</code>).
+          </p>
+          <div class="row" style="margin-bottom:10px">
+            <button type="button" id="btn-preset-gemini" class="btn btn-sm">תבנית Gemini (ברירת מחדל)</button>
+            <button type="button" id="btn-preset-openai" class="btn btn-sm">תבנית OpenAI (GPT + Whisper)</button>
+          </div>
+          <div class="grid-2">
+            <div>
+              <label for="ai-llm-key">מפתח API למודל שפה – LLM (סיכום מצגת, שיעור ומטלות) <span id="ai-llm-hint" class="muted"></span></label>
+              <input id="ai-llm-key" type="password" autocomplete="off" placeholder="הדביקו מפתח Gemini או OpenAI...">
+              <label for="ai-llm-url">כתובת שרת LLM (Base URL)</label>
+              <input id="ai-llm-url" type="text">
+              <label for="ai-llm-model">מודל LLM</label>
+              <input id="ai-llm-model" type="text">
+            </div>
+            <div>
+              <label for="ai-stt-key">מפתח API לתמלול הקלטות – Whisper (אופציונלי למצגות) <span id="ai-stt-hint" class="muted"></span></label>
+              <input id="ai-stt-key" type="password" autocomplete="off" placeholder="מפתח OpenAI / Groq לתמלול וידאו...">
+              <label for="ai-stt-url">כתובת שרת STT (Base URL)</label>
+              <input id="ai-stt-url" type="text">
+              <label for="ai-stt-model">מודל STT</label>
+              <input id="ai-stt-model" type="text">
+            </div>
+          </div>
+          <div class="row" style="margin-top:12px">
+            <button type="submit" class="btn btn-primary">שמור והפעל מפתחות AI</button>
+            <span id="ai-config-msg" class="small muted"></span>
+          </div>
+        </form>
+      </details>
+
       <!-- Uploads & Processing -->
       <div class="grid-2">
         <div class="card">
@@ -57,12 +96,13 @@
         </div>
 
         <div class="card">
-          <h3>העלאת שקפי שיעור (PDF אופציונלי)</h3>
+          <h3>העלאת מצגת / שקפי שיעור (PDF / PPTX)</h3>
           <form id="slides-form">
-            <label for="slides-file">קובץ מצגת PDF</label>
-            <input id="slides-file" type="file" accept="application/pdf,.pdf" required>
-            <div class="row" style="margin-top:10px">
-              <button type="submit" class="btn btn-primary">העלה שקפים</button>
+            <label for="slides-file">קובץ מצגת (PDF או PowerPoint PPTX)</label>
+            <input id="slides-file" type="file" accept=".pdf,.pptx,application/pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation">
+            <div class="row" style="margin-top:10px;flex-wrap:wrap;gap:8px">
+              <button type="submit" class="btn">העלה שקפים</button>
+              <button type="button" id="btn-summarize-slides" class="btn btn-primary">סכם מצגת ב-AI</button>
               <button type="button" id="btn-reprocess" class="btn">עבד דוח מחדש</button>
             </div>
             <div id="slides-msg" class="small muted" style="margin-top:6px"></div>
@@ -77,6 +117,20 @@
           <span id="player-jump-note" class="small muted">לחצו על כל רגע שיא או נושא כדי לקפוץ ישירות למקום בהקלטה</span>
         </div>
         <video id="rec-player" controls style="width:100%;max-height:380px;border-radius:10px;background:#000"></video>
+      </div>
+
+      <!-- AI Presentation Summary -->
+      <div class="card">
+        <div class="between" style="margin-bottom:8px">
+          <h3 style="margin:0">סיכום המצגת (AI)</h3>
+          <span id="slides-sum-badge" class="badge hidden"></span>
+        </div>
+        <textarea id="slides-summary-text" style="min-height:120px" placeholder="העלו מצגת PDF או PPTX ולחצו על 'סכם מצגת ב-AI' כדי להפיק סיכום אוטומטי של השקפים..."></textarea>
+        <div class="row" style="margin-top:8px">
+          <button type="button" id="btn-pub-slides-sum" class="btn btn-sm btn-primary">אשר ופרסם לסטודנטים</button>
+          <button type="button" id="btn-unpub-slides-sum" class="btn btn-sm hidden">הסתר פרסום</button>
+          <span id="slides-sum-msg" class="small muted"></span>
+        </div>
       </div>
 
       <!-- Summary & Topics -->

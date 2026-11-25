@@ -1,5 +1,6 @@
-/* Service Worker: caches student app shell + past lessons and syncs queued comments from IndexedDB. */
-const CACHE_NAME = 'nochach-shell-v1';
+/* Service Worker: caches student app shell + past lessons for offline use,
+ * purges old caches automatically, and never caches lecturer pages. */
+const CACHE_NAME = 'nochach-shell-v3';
 const DB_NAME = 'nochach_offline';
 const STORE_NAME = 'comment_queue';
 const SHELL_ASSETS = [
@@ -13,7 +14,15 @@ const SHELL_ASSETS = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL_ASSETS).catch(() => {}))
+    caches.open(CACHE_NAME).then((cache) =>
+      Promise.all(
+        SHELL_ASSETS.map((url) =>
+          fetch(url, { cache: 'no-cache' })
+            .then((res) => (res.ok ? cache.put(url, res) : null))
+            .catch(() => null)
+        )
+      )
+    )
   );
   self.skipWaiting();
 });
@@ -32,9 +41,18 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
+  // Never intercept lecturer/projector pages or non-student API calls
+  if (
+    url.pathname.startsWith('/lecturer') ||
+    url.pathname.startsWith('/projector') ||
+    (url.pathname.startsWith('/api/') && !url.pathname.startsWith('/api/student/lessons'))
+  ) {
+    return;
+  }
+
   if (url.pathname.startsWith('/api/student/lessons')) {
     event.respondWith(
-      fetch(req).then((res) => {
+      fetch(req, { cache: 'no-store' }).then((res) => {
         if (res.ok) {
           const copy = res.clone();
           caches.open(CACHE_NAME).then((c) => c.put(req, copy));
@@ -47,13 +65,13 @@ self.addEventListener('fetch', (event) => {
 
   if (url.pathname === '/' || url.pathname.startsWith('/static/')) {
     event.respondWith(
-      fetch(req).then((res) => {
+      fetch(req, { cache: 'no-cache' }).then((res) => {
         if (res.ok) {
           const copy = res.clone();
           caches.open(CACHE_NAME).then((c) => c.put(req, copy));
         }
         return res;
-      }).catch(() => caches.match(req))
+      }).catch(() => caches.match(req, { ignoreSearch: true }))
     );
   }
 });

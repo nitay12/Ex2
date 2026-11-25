@@ -8,6 +8,61 @@
   let currentLessonId = null;
   let lastLive = null;
   let lastQuestionsFetch = 0;
+  let activeLecTab = 'attendance';
+  let annotatedLessonId = null;
+  let actionMsgTimer = null;
+
+  function showActionMsg(text, kind = 'success', autoHideMs = 4500) {
+    const el = $('lecturer-action-msg');
+    if (!el) return;
+    clearTimeout(actionMsgTimer);
+    if (!text) {
+      el.classList.add('hidden');
+      el.textContent = '';
+      return;
+    }
+    const clsMap = {
+      info: 'alert alert-info small',
+      success: 'alert alert-success small',
+      warn: 'alert alert-warn small',
+      danger: 'alert alert-danger small',
+    };
+    el.className = clsMap[kind] || clsMap.info;
+    el.textContent = text;
+    if (autoHideMs > 0 && kind !== 'danger') {
+      actionMsgTimer = setTimeout(() => el.classList.add('hidden'), autoHideMs);
+    }
+  }
+
+  function safeStartAudio(code = '000000', band = 'high') {
+    try {
+      tx.start(code, band);
+    } catch {
+      // Never allow lack of audio hardware or browser autoplay policy to block UI actions
+    }
+  }
+
+  function safeStopAudio() {
+    try {
+      tx.stop();
+    } catch {}
+  }
+
+  // ---------- Topic Navigation ----------
+  function switchLecTab(tab) {
+    activeLecTab = tab;
+    document.querySelectorAll('.topic-nav-btn[data-lec-tab]').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.lecTab === tab);
+    });
+    document.querySelectorAll('.lec-topic-pane[data-lec-pane]').forEach(pane => {
+      const show = tab === 'all' || pane.dataset.lecPane === tab;
+      pane.classList.toggle('pane-hidden', !show);
+    });
+  }
+
+  document.querySelectorAll('.topic-nav-btn[data-lec-tab]').forEach(btn => {
+    btn.addEventListener('click', () => switchLecTab(btn.dataset.lecTab));
+  });
 
   function updateNavLinks() {
     $('nav-live').href = N.linkWithKey('/lecturer');
@@ -31,32 +86,96 @@
     }
   });
 
+  // ---------- One-Click Full Classroom Demo Seeder ----------
+  async function triggerDemoSeed() {
+    if (!key) {
+      $('auth-gate').classList.remove('hidden');
+      showActionMsg('יש להזין תחילה את מפתח המרצה.', 'warn');
+      return;
+    }
+    const msg = $('demo-seed-msg');
+    const b1 = $('btn-seed-demo');
+    const b2 = $('btn-top-demo');
+    const b1Orig = b1.textContent;
+    const b2Orig = b2.textContent;
+    b1.disabled = true;
+    b2.disabled = true;
+    b1.textContent = 'טוען נתונים...';
+    b2.textContent = 'טוען...';
+    msg.classList.remove('hidden');
+    msg.style.color = 'var(--primary)';
+    msg.textContent = 'טוען נתוני הדגמה לכיתה מלאה...';
+    showActionMsg('טוען נתוני הדגמה לכיתה מלאה...', 'info', 0);
+    try {
+      safeStartAudio('000000', 'high');
+      const res = await N.api('/api/lecturer/demo-seed', { lecturerKey: key, method: 'POST' });
+      const okText = `נתוני ההדגמה נטענו בהצלחה ✓ שיעור חי עם ${res.checked_in} נוכחים מתוך ${res.roster_total}, דוח שיעור מוכן ו-${res.submissions_graded} מטלות בדוקות!`;
+      msg.style.color = 'var(--success)';
+      msg.textContent = okText;
+      showActionMsg(okText, 'success', 7000);
+      lastQuestionsFetch = 0;
+      switchLecTab('attendance');
+      await tick();
+      const b = await N.api('/api/lecturer/broadcast', { lecturerKey: key });
+      if (b.active) {
+        try { tx.update(b.code, b.band); } catch {}
+      }
+    } catch (err) {
+      safeStopAudio();
+      msg.style.color = 'var(--danger)';
+      msg.textContent = `שגיאה בטעינת הדגמה: ${err.message}`;
+      showActionMsg(`שגיאה בטעינת הדגמה: ${err.message}`, 'danger');
+    } finally {
+      b1.disabled = false;
+      b2.disabled = false;
+      b1.textContent = b1Orig;
+      b2.textContent = b2Orig;
+    }
+  }
+
+  $('btn-seed-demo').addEventListener('click', triggerDemoSeed);
+  $('btn-top-demo').addEventListener('click', triggerDemoSeed);
+
   // ---------- Start Lesson ----------
   $('start-lesson-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const title = $('f-title').value.trim();
+    if (!title) {
+      showActionMsg('נא להזין שם לשיעור.', 'warn');
+      return;
+    }
     const expected_count = Number($('f-expected').value) || 0;
     const duration_min = Number($('f-duration').value) || 90;
     const topics = $('f-topics').value.split('\n').map(s => s.trim()).filter(Boolean);
-    // Unlock AudioContext right inside the user click gesture!
-    tx.start('000000', 'high');
+    const submitBtn = $('start-lesson-form').querySelector('button[type="submit"]');
+    const origText = submitBtn ? submitBtn.textContent : '';
+    if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'פותח שיעור ומפעיל שידור...'; }
+    safeStartAudio('000000', 'high');
     try {
       const lesson = await N.api('/api/lecturer/lessons', {
         lecturerKey: key,
         json: { title, expected_count, duration_min, topics },
       });
       currentLessonId = lesson.id;
+      $('photo-annotated-wrap').classList.add('hidden');
+      annotatedLessonId = null;
       const setupRoster = $('f-roster-file').files[0];
       if (setupRoster) {
         await uploadRosterFile(lesson.id, setupRoster);
         $('f-roster-file').value = '';
       }
       const b = await N.api('/api/lecturer/broadcast', { lecturerKey: key });
-      if (b.active) tx.update(b.code, b.band);
+      if (b.active) {
+        try { tx.update(b.code, b.band); } catch {}
+      }
+      switchLecTab('attendance');
+      showActionMsg(`השיעור "${title}" נפתח והשידור הקולי פעיל ✓`, 'success');
       await tick();
     } catch (err) {
-      tx.stop();
-      alert(err.message);
+      safeStopAudio();
+      showActionMsg(`שגיאה בפתיחת שיעור: ${err.message}`, 'danger');
+    } finally {
+      if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = origText; }
     }
   });
 
@@ -91,9 +210,11 @@
     msg.classList.remove('hidden');
     if (!file) {
       msg.style.color = 'var(--danger)';
-      msg.textContent = 'נא לבחור קובץ CSV או Excel (.xlsx).';
+      msg.textContent = 'נא לבחור קובץ CSV או אקסל (.xlsx).';
       return;
     }
+    const btn = $('btn-upload-roster');
+    btn.disabled = true;
     msg.style.color = 'var(--muted)';
     msg.textContent = 'מעלה ומעדכן רשימת תלמידים...';
     try {
@@ -105,14 +226,21 @@
     } catch (err) {
       msg.style.color = 'var(--danger)';
       msg.textContent = `שגיאה בקליטת הקובץ: ${err.message}`;
+    } finally {
+      btn.disabled = false;
     }
   });
 
   $('btn-clear-roster').addEventListener('click', async () => {
     if (!currentLessonId) return;
-    await N.api(`/api/lecturer/lessons/${currentLessonId}/roster`, { lecturerKey: key, method: 'DELETE' });
-    $('roster-msg').classList.add('hidden');
-    await tick();
+    try {
+      await N.api(`/api/lecturer/lessons/${currentLessonId}/roster`, { lecturerKey: key, method: 'DELETE' });
+      $('roster-msg').classList.add('hidden');
+      showActionMsg('רשימת התלמידים נוקתה.', 'info');
+      await tick();
+    } catch (err) {
+      showActionMsg(`שגיאה בניקוי הרשימה: ${err.message}`, 'danger');
+    }
   });
 
   function renderPhotoCheck(pc) {
@@ -126,12 +254,16 @@
     box.classList.remove('hidden', 'alert-danger', 'alert-success', 'alert-warn');
     if (pc.discrepancy) {
       box.classList.add('alert-danger');
-      box.innerHTML = `<strong>אזהרת פער בנוכחות (YOLO):</strong> ${pc.checked_in} נרשמים דיגיטלית לעומת ${pc.people_count} אנשים שזוהו בתמונה (פער של ${pctText}).`;
+      box.innerHTML = `<strong>אזהרת פער בנוכחות:</strong> ${pc.checked_in} נרשמים דיגיטלית לעומת <strong>${pc.people_count}</strong> אנשים שזוהו בתמונה (פער של ${pctText}).`;
     } else {
       box.classList.add('alert-success');
-      box.innerHTML = `<strong>בדיקת תמונה (YOLO) תואמת:</strong> זוהו ${pc.people_count} אנשים בתמונה לעומת ${pc.checked_in} נרשמים דיגיטלית (פער של ${pctText}).`;
+      box.innerHTML = `<strong>בדיקת תמונה תואמת ✓:</strong> זוהו <strong>${pc.people_count}</strong> אנשים בתמונה לעומת ${pc.checked_in} נרשמים דיגיטלית (פער של ${pctText}).`;
     }
   }
+
+  $('btn-hide-photo-preview').addEventListener('click', () => {
+    $('photo-annotated-wrap').classList.add('hidden');
+  });
 
   $('btn-photo-count').addEventListener('click', async () => {
     if (!currentLessonId) return;
@@ -144,7 +276,7 @@
     }
     const btn = $('btn-photo-count');
     btn.disabled = true;
-    btn.textContent = 'מנתח תמונה (YOLO)...';
+    btn.textContent = 'מזהה וממסגר תלמידים...';
     try {
       const fd = new FormData();
       fd.append('file', file);
@@ -154,6 +286,11 @@
         body: fd,
       });
       renderPhotoCheck(res);
+      if (res.annotated_image) {
+        $('photo-annotated-img').src = res.annotated_image;
+        $('photo-annotated-wrap').classList.remove('hidden');
+        annotatedLessonId = currentLessonId;
+      }
       await tick();
     } catch (err) {
       box.className = 'alert alert-danger small';
@@ -166,103 +303,188 @@
 
   // ---------- Controls ----------
   $('btn-unlock-audio').addEventListener('click', async () => {
-    await tx.resume();
+    try {
+      await tx.resume();
+    } catch {}
     $('audio-unlock-banner').classList.add('hidden');
   });
 
-  $('vol-slider').addEventListener('input', (e) => tx.setVolume(e.target.value));
+  $('vol-slider').addEventListener('input', (e) => {
+    try { tx.setVolume(e.target.value); } catch {}
+  });
 
   $('btn-next-topic').addEventListener('click', async () => {
     if (!currentLessonId) return;
-    await N.api(`/api/lecturer/lessons/${currentLessonId}/next-topic`, { lecturerKey: key, method: 'POST' });
-    await tick();
+    $('btn-next-topic').disabled = true;
+    try {
+      await N.api(`/api/lecturer/lessons/${currentLessonId}/next-topic`, { lecturerKey: key, method: 'POST' });
+      await tick();
+      const curTopic = (lastLive?.topics || []).find(t => t.current);
+      showActionMsg(`עברתם לנושא: "${curTopic ? curTopic.name : 'הבא'}" ✓`, 'success');
+    } catch (err) {
+      showActionMsg(`שגיאה במעבר נושא: ${err.message}`, 'danger');
+    } finally {
+      $('btn-next-topic').disabled = false;
+    }
   });
 
   $('btn-toggle-qr').addEventListener('click', async () => {
     if (!lastLive || !lastLive.lesson) return;
-    await N.api(`/api/lecturer/lessons/${currentLessonId}/qr`, {
-      lecturerKey: key,
-      json: { open: !lastLive.lesson.qr_open },
-    });
-    await tick();
+    $('btn-toggle-qr').disabled = true;
+    try {
+      const nextOpen = !lastLive.lesson.qr_open;
+      await N.api(`/api/lecturer/lessons/${currentLessonId}/qr`, {
+        lecturerKey: key,
+        json: { open: nextOpen },
+      });
+      await tick();
+      showActionMsg(nextOpen ? 'קוד הסריקה מוצג כעת במסך המקרן ✓' : 'קוד הסריקה הוסתר ממסך המקרן.', 'info');
+    } catch (err) {
+      showActionMsg(`שגיאה בעדכון קוד המקרן: ${err.message}`, 'danger');
+    } finally {
+      $('btn-toggle-qr').disabled = false;
+    }
   });
 
   $('btn-toggle-band').addEventListener('click', async () => {
     if (!lastLive || !lastLive.lesson) return;
-    const nextBand = lastLive.lesson.band === 'high' ? 'low' : 'high';
-    await N.api(`/api/lecturer/lessons/${currentLessonId}/band`, {
-      lecturerKey: key,
-      json: { band: nextBand },
-    });
-    await tick();
+    $('btn-toggle-band').disabled = true;
+    try {
+      const nextBand = lastLive.lesson.band === 'high' ? 'low' : 'high';
+      await N.api(`/api/lecturer/lessons/${currentLessonId}/band`, {
+        lecturerKey: key,
+        json: { band: nextBand },
+      });
+      await tick();
+      showActionMsg(`תדר השידור הוחלף ל-${nextBand === 'high' ? 'גבוה (18kHz)' : 'נמוך (16kHz)'} ✓`, 'info');
+    } catch (err) {
+      showActionMsg(`שגיאה בהחלפת תדר: ${err.message}`, 'danger');
+    } finally {
+      $('btn-toggle-band').disabled = false;
+    }
   });
 
   $('btn-reopen-att').addEventListener('click', async () => {
     if (!currentLessonId) return;
-    tx.start('000000', lastLive?.lesson?.band || 'high');
-    await N.api(`/api/lecturer/lessons/${currentLessonId}/attendance/reopen`, {
-      lecturerKey: key,
-      json: { minutes: 5 },
-    });
-    await tick();
+    $('btn-reopen-att').disabled = true;
+    try {
+      safeStartAudio('000000', lastLive?.lesson?.band || 'high');
+      await N.api(`/api/lecturer/lessons/${currentLessonId}/attendance/reopen`, {
+        lecturerKey: key,
+        json: { minutes: 5 },
+      });
+      await tick();
+      showActionMsg('חלון הנוכחות נפתח מחדש ל-5 דקות נוספות ✓', 'success');
+    } catch (err) {
+      showActionMsg(`שגיאה בפתיחת חלון הנוכחות: ${err.message}`, 'danger');
+    } finally {
+      $('btn-reopen-att').disabled = false;
+    }
   });
 
   $('btn-close-att').addEventListener('click', async () => {
     if (!currentLessonId) return;
-    await N.api(`/api/lecturer/lessons/${currentLessonId}/attendance/close`, { lecturerKey: key, method: 'POST' });
-    await tick();
+    $('btn-close-att').disabled = true;
+    try {
+      await N.api(`/api/lecturer/lessons/${currentLessonId}/attendance/close`, { lecturerKey: key, method: 'POST' });
+      await tick();
+      showActionMsg('חלון רישום הנוכחות נסגר.', 'info');
+    } catch (err) {
+      showActionMsg(`שגיאה בסגירת חלון הנוכחות: ${err.message}`, 'danger');
+    } finally {
+      $('btn-close-att').disabled = false;
+    }
   });
 
   $('btn-end-lesson').addEventListener('click', async () => {
     if (!currentLessonId) return;
-    if (!confirm('לסיים את השיעור ולעצור את השידור?')) return;
-    const endedId = currentLessonId;
-    await N.api(`/api/lecturer/lessons/${endedId}/end`, { lecturerKey: key, method: 'POST' });
-    tx.stop();
-    location.href = N.linkWithKey('/lecturer/report', { lesson: endedId });
+    if (!confirm('לסיים את השיעור ולעבור לדוח השיעור?')) return;
+    $('btn-end-lesson').disabled = true;
+    try {
+      const endedId = currentLessonId;
+      await N.api(`/api/lecturer/lessons/${endedId}/end`, { lecturerKey: key, method: 'POST' });
+      safeStopAudio();
+      location.href = N.linkWithKey('/lecturer/report', { lesson: endedId });
+    } catch (err) {
+      $('btn-end-lesson').disabled = false;
+      showActionMsg(`שגיאה בסיום השיעור: ${err.message}`, 'danger');
+    }
   });
 
   // ---------- Polls ----------
   $('btn-open-poll').addEventListener('click', async () => {
     if (!currentLessonId) return;
-    const q = $('poll-q-input').value.trim();
-    const options = {};
-    for (const ch of ['A', 'B', 'C', 'D']) {
-      const val = $(`poll-opt-${ch}`).value.trim();
-      if (val) options[ch] = val;
+    $('btn-open-poll').disabled = true;
+    try {
+      const q = $('poll-q-input').value.trim();
+      const options = {};
+      for (const ch of ['A', 'B', 'C', 'D']) {
+        const val = $(`poll-opt-${ch}`).value.trim();
+        if (val) options[ch] = val;
+      }
+      await N.api(`/api/lecturer/lessons/${currentLessonId}/polls`, {
+        lecturerKey: key,
+        json: { question: q, options },
+      });
+      $('poll-q-input').value = '';
+      for (const ch of ['A', 'B', 'C', 'D']) $(`poll-opt-${ch}`).value = '';
+      await tick();
+      showActionMsg('הסקר נפתח ונשלח לטלפונים של התלמידים ✓', 'success');
+    } catch (err) {
+      showActionMsg(`שגיאה בפתיחת סקר: ${err.message}`, 'danger');
+    } finally {
+      $('btn-open-poll').disabled = false;
     }
-    await N.api(`/api/lecturer/lessons/${currentLessonId}/polls`, {
-      lecturerKey: key,
-      json: { question: q, options },
-    });
-    $('poll-q-input').value = '';
-    for (const ch of ['A', 'B', 'C', 'D']) $(`poll-opt-${ch}`).value = '';
-    await tick();
   });
 
   $('btn-close-poll').addEventListener('click', async () => {
     const pid = lastLive?.poll?.current_id;
     if (!pid) return;
-    await N.api(`/api/lecturer/polls/${pid}/close`, { lecturerKey: key, method: 'POST' });
-    await tick();
+    $('btn-close-poll').disabled = true;
+    try {
+      await N.api(`/api/lecturer/polls/${pid}/close`, { lecturerKey: key, method: 'POST' });
+      await tick();
+      showActionMsg('ההצבעה בסקר נסגרה.', 'info');
+    } catch (err) {
+      showActionMsg(`שגיאה בסגירת סקר: ${err.message}`, 'danger');
+    } finally {
+      $('btn-close-poll').disabled = false;
+    }
   });
 
   $('btn-reveal-poll').addEventListener('click', async () => {
     const rounds = lastLive?.poll?.rounds || [];
     const cur = rounds[rounds.length - 1];
     if (!cur) return;
-    await N.api(`/api/lecturer/polls/${cur.id}/reveal`, {
-      lecturerKey: key,
-      json: { revealed: !cur.revealed },
-    });
-    await tick();
+    $('btn-reveal-poll').disabled = true;
+    try {
+      const nextRev = !cur.revealed;
+      await N.api(`/api/lecturer/polls/${cur.id}/reveal`, {
+        lecturerKey: key,
+        json: { revealed: nextRev },
+      });
+      await tick();
+      showActionMsg(nextRev ? 'תוצאות הסקר נחשפו במקרן ובטלפונים ✓' : 'תוצאות הסקר הוסתרו.', 'success');
+    } catch (err) {
+      showActionMsg(`שגיאה בעדכון תצוגת סקר: ${err.message}`, 'danger');
+    } finally {
+      $('btn-reveal-poll').disabled = false;
+    }
   });
 
   $('btn-ask-again').addEventListener('click', async () => {
     const pid = lastLive?.poll?.current_id;
     if (!pid) return;
-    await N.api(`/api/lecturer/polls/${pid}/again`, { lecturerKey: key, method: 'POST' });
-    await tick();
+    $('btn-ask-again').disabled = true;
+    try {
+      await N.api(`/api/lecturer/polls/${pid}/again`, { lecturerKey: key, method: 'POST' });
+      await tick();
+      showActionMsg('נפתח סבב הצבעה חדש לאותו סקר ✓', 'success');
+    } catch (err) {
+      showActionMsg(`שגיאה בפתיחת סבב נוסף: ${err.message}`, 'danger');
+    } finally {
+      $('btn-ask-again').disabled = false;
+    }
   });
 
   // ---------- Main Poll Loop ----------
@@ -276,13 +498,17 @@
       lastLive = live;
       if (!live.lesson) {
         currentLessonId = null;
-        tx.stop();
+        safeStopAudio();
         $('setup-view').classList.remove('hidden');
         $('live-view').classList.add('hidden');
         await loadPastLessonsList();
         return;
       }
 
+      if (annotatedLessonId && annotatedLessonId !== live.lesson.id) {
+        $('photo-annotated-wrap').classList.add('hidden');
+        annotatedLessonId = null;
+      }
       currentLessonId = live.lesson.id;
       updateNavLinks();
       $('setup-view').classList.add('hidden');
@@ -294,13 +520,17 @@
         N.api(`/api/lecturer/lessons/${currentLessonId}/comments`, { lecturerKey: key }),
       ]);
 
-      // Sync acoustic transmitter
+      // Sync acoustic transmitter safely
       if (bcast.active) {
-        if (!tx.active) tx.start(bcast.code, bcast.band);
-        else tx.update(bcast.code, bcast.band);
-        $('audio-unlock-banner').classList.toggle('hidden', !tx.needsGesture());
+        try {
+          if (!tx.active) tx.start(bcast.code, bcast.band);
+          else tx.update(bcast.code, bcast.band);
+          $('audio-unlock-banner').classList.toggle('hidden', !tx.needsGesture());
+        } catch {
+          $('audio-unlock-banner').classList.add('hidden');
+        }
       } else {
-        if (tx.active) tx.stop();
+        if (tx.active) safeStopAudio();
         $('audio-unlock-banner').classList.add('hidden');
       }
 
@@ -316,6 +546,8 @@
     } catch (err) {
       if (err.status === 401) {
         $('auth-gate').classList.remove('hidden');
+      } else if (err.isNetwork) {
+        showActionMsg(err.message, 'danger');
       }
     }
   }
@@ -327,15 +559,16 @@
       box.textContent = 'אין שיעורים קודמים עדיין.';
       return;
     }
+    const statusHe = { none: 'טרם עובד', processing: 'בעיבוד...', done: 'מוכן ✓', partial: 'חלקי' };
     box.innerHTML = lessons.map(l => `
       <div class="topic-item">
         <div>
           <strong>${N.esc(l.title)}</strong>
-          <div class="small muted">${N.fmtDateTime(l.started_at)} · ${l.checked_in} נרשמו · דוח: ${N.esc(l.report_status)}</div>
+          <div class="small muted">${N.fmtDateTime(l.started_at)} · ${l.checked_in} נרשמו · דוח: ${N.esc(statusHe[l.report_status] || l.report_status)}</div>
         </div>
         <div class="row">
-          <a class="btn btn-sm" href="${N.linkWithKey('/lecturer/report', { lesson: l.id })}">דוח שיעור</a>
-          <a class="btn btn-sm" href="${N.linkWithKey(`/api/lecturer/lessons/${l.id}/attendance.csv`)}">CSV</a>
+          <a class="btn btn-sm btn-primary" href="${N.linkWithKey('/lecturer/report', { lesson: l.id })}">דוח וסיכומים</a>
+          <a class="btn btn-sm" href="${N.linkWithKey(`/api/lecturer/lessons/${l.id}/attendance.csv`)}">גיליון CSV</a>
         </div>
       </div>
     `).join('');
@@ -349,9 +582,9 @@
     $('window-badge').textContent = L.attendance_open ? 'חלון נוכחות פתוח' : 'חלון נוכחות סגור';
     $('window-badge').className = `badge ${L.attendance_open ? 'badge-primary' : 'badge-warn'}`;
     $('rotates-in').textContent = bcast.active ? String(Math.ceil(bcast.rotates_in)) : '—';
-    $('band-label').textContent = L.band === 'high' ? 'high (18kHz)' : 'low (16kHz)';
+    $('band-label').textContent = L.band === 'high' ? 'גבוה (18kHz)' : 'נמוך (16kHz)';
     $('btn-toggle-band').textContent = L.band === 'high' ? 'עבור לתדר נמוך (16kHz)' : 'חזור לתדר גבוה (18kHz)';
-    $('btn-toggle-qr').textContent = L.qr_open ? 'הסתר QR מהמקרן' : 'הצג QR במקרן';
+    $('btn-toggle-qr').textContent = L.qr_open ? 'הסתר קוד מהמקרן' : 'הצג קוד סריקה במקרן';
     $('final-qr-badge').classList.toggle('hidden', !L.final_qr_active);
 
     const curTopic = live.topics.find(t => t.current);
@@ -360,13 +593,22 @@
     // Topic >30% alerts
     $('topic-alerts-box').innerHTML = (live.alerts || []).map(a => `
       <div class="alert alert-danger">
-        <strong>התראה: מעל 30% מהכיתה (${N.pctText(a.pct)}) סימנו שלא הבינו את הנושא "${N.esc(a.topic)}" — מומלץ לחזור עליו כעת!</strong>
+        <strong>התראה כיתתית: מעל 30% מהתלמידים (${N.pctText(a.pct)}) סימנו שלא הבינו את הנושא "${N.esc(a.topic)}" — מומלץ לעצור להסבר קצר!</strong>
       </div>
     `).join('');
 
-    // Attendance
+    // Attendance & Tab counters
     const A = live.attendance;
-    $('att-ratio').textContent = A.expected ? `${A.count} מתוך ${A.expected} (חסרים: ${A.missing})` : `${A.count} נוכחים`;
+    $('tab-cnt-att').textContent = A.expected ? `${A.count}/${A.expected}` : String(A.count);
+    $('tab-cnt-topics').textContent = (live.alerts && live.alerts.length)
+      ? `⚠ ${live.alerts.length}`
+      : String((live.topics || []).length);
+    const pollRounds = live.poll?.rounds || [];
+    const curPoll = pollRounds[pollRounds.length - 1];
+    $('tab-cnt-polls').textContent = curPoll ? (curPoll.open ? `פעיל (${curPoll.total})` : `${curPoll.total}`) : '—';
+    $('tab-cnt-qa').textContent = String((live.open_questions || 0) + (comments ? comments.length : 0));
+
+    $('att-ratio').textContent = A.expected ? `${A.count} מתוך ${A.expected} נוכחים (חסרים: ${A.missing})` : `${A.count} נוכחים`;
     const pct = A.expected ? Math.min(100, Math.round((A.count / A.expected) * 100)) : (A.count ? 100 : 0);
     $('att-progress').style.width = `${pct}%`;
     $('cnt-sound').textContent = A.by_sound;
@@ -378,7 +620,7 @@
     const flagsPanel = $('flags-panel');
     if (A.flags && A.flags.length) {
       flagsPanel.classList.remove('hidden');
-      const reasonHe = { late_code: 'קוד מאוחר (חשד להעברה)', shared_device: 'אותו מכשיר לכמה סטודנטים' };
+      const reasonHe = { late_code: 'קוד מאוחר (חשד להעברה)', shared_device: 'אותו מכשיר לכמה תלמידים' };
       $('flags-list').innerHTML = A.flags.map(f => `
         <div class="alert alert-danger small" style="margin:6px 0;padding:8px 10px">
           <strong>${N.esc(f.name)}</strong> (${N.esc(f.student_id)}) · ${N.fmtTime(f.at)} ·
@@ -392,12 +634,13 @@
     renderPhotoCheck(A.photo_check);
     renderRoster(A);
 
+    const methodHe = { sound: 'זיהוי קולי', QR: 'קוד סריקה', absent: 'נעדר' };
     $('att-tbody').innerHTML = (attTable.rows || []).map(r => `
       <tr>
         <td>${N.esc(r['Student ID'])}</td>
-        <td>${N.esc(r['Name'])}</td>
-        <td>${N.esc(r['Check-in time'])}</td>
-        <td>${N.esc(r['Method'])}${r._wifi ? ' <span class="badge badge-success">Wi-Fi</span>' : ''}</td>
+        <td><strong>${N.esc(r['Name'])}</strong></td>
+        <td>${N.esc((r['Check-in time'] || '').split(' ')[1] || r['Check-in time'])}</td>
+        <td>${N.esc(methodHe[r['Method']] || r['Method'])}${r._wifi ? ' <span class="badge badge-success">רשת קמפוס</span>' : ''}</td>
         <td>${r['Late'] === 'yes' ? '<span class="badge badge-warn">כן</span>' : 'לא'}</td>
         <td>${r['Flags'] ? `<span class="badge badge-danger">${N.esc(r['Flags'])}</span>` : '—'}</td>
         <td>${N.esc(r['Signal dB'])}</td>
@@ -406,7 +649,7 @@
 
     // Reactions
     const R = live.reactions || {};
-    const names = { confused: 'לא הבנתי', slower: 'לאט יותר', example: 'דוגמה' };
+    const names = { confused: 'לא הבנתי', slower: 'לאט יותר', example: 'אפשר דוגמה?' };
     $('reactions-card').classList.toggle('highlight', !!(R.confused && R.confused.highlight));
     $('reactions-alert-badge').classList.toggle('hidden', !(R.confused && R.confused.highlight));
     $('reactions-bars').innerHTML = ['confused', 'slower', 'example'].map(k => {
@@ -414,7 +657,7 @@
       const p = Math.round((item.pct || 0) * 100);
       return `
         <div style="margin-bottom:10px">
-          <div class="between small"><strong>${names[k]}</strong><span>${item.count} סטודנטים (${p}%)</span></div>
+          <div class="between small"><strong>${names[k]}</strong><span>${item.count} תלמידים (${p}%)</span></div>
           <div class="progress ${item.highlight ? 'danger' : ''}"><div style="width:${p}%"></div></div>
         </div>`;
     }).join('');
@@ -424,9 +667,9 @@
       <div class="topic-item ${t.current ? 'current' : ''}">
         <div>
           <strong>${N.esc(t.name)}</strong>
-          ${t.current ? '<span class="badge badge-primary" style="margin-right:6px">נוכחי</span>' : ''}
+          ${t.current ? '<span class="badge badge-primary" style="margin-right:6px">נלמד כעת</span>' : ''}
         </div>
-        <span class="badge ${t.alert ? 'badge-danger' : ''}">${N.pctText(t.confused_pct)} (${t.confused_count})</span>
+        <span class="badge ${t.alert ? 'badge-danger' : ''}">${N.pctText(t.confused_pct)} קושי (${t.confused_count})</span>
       </div>
     `).join('');
 
@@ -451,14 +694,14 @@
               </div>
               <div class="progress"><div style="width:${p}%"></div></div>
               <div class="small muted" style="margin-top:2px">
-                בטוח: ${b.sure} · די בטוח: ${b.fairly} · מנחש: ${b.guess}${b.none ? ` · ללא: ${b.none}` : ''}
+                בטוח: ${b.sure} · די בטוח: ${b.fairly} · מנחש: ${b.guess}${b.none ? ` · ללא סימון: ${b.none}` : ''}
               </div>
             </div>`;
         }).join('');
         return `<div style="padding:10px;border:1px solid var(--border);border-radius:10px">
           <div class="between small" style="margin-bottom:8px">
             <strong>סבב ${r.round}${r.question ? ': ' + N.esc(r.question) : ''}</strong>
-            <span class="badge ${r.open ? 'badge-success' : ''}">${r.open ? 'פתוח' : 'סגור'}${r.revealed ? ' · גלוי' : ''}</span>
+            <span class="badge ${r.open ? 'badge-success' : ''}">${r.open ? 'פתוח להצבעה' : 'סגור'}${r.revealed ? ' · מוצג לכיתה' : ''}</span>
           </div>${rows}</div>`;
       }).join('') + `</div>`;
     } else {
@@ -477,8 +720,8 @@
 
   function renderQuestions(qs) {
     const statusMap = {
-      ok: { text: 'מקובץ ע״י AI', cls: 'badge-primary' },
-      failed: { text: 'רשימה רגילה (קיבוץ נכשל)', cls: 'badge-warn' },
+      ok: { text: 'מקובץ אוטומטית לפי נושאים', cls: 'badge-primary' },
+      failed: { text: 'רשימה רגילה', cls: 'badge-warn' },
       none: { text: 'רשימה רגילה', cls: 'badge' },
     };
     const st = statusMap[qs.grouping_status] || statusMap.none;
@@ -499,7 +742,7 @@
     if (!html) html = '<div class="muted small">אין שאלות פתוחות כרגע.</div>';
     if (qs.answered && qs.answered.length) {
       const wasOpen = Boolean($('questions-box').querySelector('details')?.open);
-      html += `<details style="margin-top:10px" ${wasOpen ? 'open' : ''}><summary class="small muted">שאלות שנענו בכיתה (${qs.answered.length})</summary>
+      html += `<details style="margin-top:10px" ${wasOpen ? 'open' : ''}><summary class="small muted" style="cursor:pointer">שאלות שכבר נענו בכיתה (${qs.answered.length})</summary>
         <div style="margin-top:8px">${qs.answered.map(renderQuestionItem).join('')}</div></details>`;
     }
     $('questions-box').innerHTML = html;
@@ -507,9 +750,16 @@
       btn.addEventListener('click', async () => {
         const qid = Number(btn.dataset.qAnswered);
         const val = btn.dataset.nextVal === '1';
-        await N.api(`/api/lecturer/questions/${qid}/answered`, { lecturerKey: key, json: { answered: val } });
-        lastQuestionsFetch = 0;
-        await tick();
+        btn.disabled = true;
+        try {
+          await N.api(`/api/lecturer/questions/${qid}/answered`, { lecturerKey: key, json: { answered: val } });
+          lastQuestionsFetch = 0;
+          await tick();
+        } catch (err) {
+          showActionMsg(`שגיאה בעדכון שאלה: ${err.message}`, 'danger');
+        } finally {
+          btn.disabled = false;
+        }
       });
     });
   }

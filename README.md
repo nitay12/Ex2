@@ -10,7 +10,7 @@ Large university lectures suffer from slow, cheat-prone attendance sheets, silen
 - **Auto Attendance, Class Roster Import, YOLO Photo Cross-Check & Spreadsheets:** The lecturer laptop broadcasts a 30 s rotating 6-digit TOTP code as near-ultrasonic MFSK tones (`18 kHz`, auto-shifting to `16 kHz` on `>40%` errors/flags). Student phones tap **"אני כאן"** (`AnalyserNode`, zero recording) or scan a 5 s rotating **QR fallback** (`/projector`). Lecturers can optionally **upload a CSV or Excel (`.xlsx`) class roster** at lesson start or mid-lesson to auto-set `expected_count`, see present vs missing students live, and include `absent` rows in exports; verify campus Wi-Fi IP ranges (`NOCHACH_CAMPUS_NETWORKS`); upload a classroom photo for privacy-first **YOLOv8 Nano (`yolov8n.pt`) generic person counting** (no facial recognition), flagging discrepancies `> 20%` vs digital check-ins; and export **online tables**, **CSV (UTF-8 BOM)**, and multi-sheet **RTL XLSX** workbooks.
 - **Real-Time & Offline Comments (`Service Worker` + `IndexedDB`):** Checked-in students send live polls, reactions, topic confusion signals, and anonymous questions (with instant private LLM clarifications). Comments remain open permanently across subsequent classes, accept a verified checked-in `student_id` or session token without storing PII, and **auto-queue in IndexedDB via `/sw.js`** when offline to auto-sync on reconnect.
 - **KISS Custom Polls:** Lecturers type optional custom text labels for options `A–D` (or open with one click for verbal options) and broadcast them directly to student phones and `/projector`.
-- **ML Class Video Summary (`FFmpeg` + Whisper):** Uploading recorded video (`mp4`/`webm`) or audio triggers background **`ffmpeg-python`** extraction & compression to lightweight MP3, splitting into chunks **strictly ONLY if `> 25 MB`**, then unifying transcripts, LLM Hebrew summary, reaction timeline peaks, and draft Q&A.
+- **ML Class Video & Presentation (Slides) Summary (`FFmpeg` + Whisper + LLM):** Uploading lecture slides (`.pdf` including scanned PDFs via OCR, or PowerPoint `.pptx`) lets lecturers generate an instant **AI presentation summary** (`POST /api/lecturer/lessons/{id}/slides/summarize`) and optionally publish it to students — even without a video recording. Uploading recorded video (`mp4`/`webm`) or audio triggers background **`ffmpeg-python`** extraction & compression to lightweight MP3, splitting into chunks **strictly ONLY if `> 25 MB`**, then unifying transcripts, LLM Hebrew summary, reaction timeline peaks, and draft Q&A.
 - **OCR + LLM Homework Review & Peer Comparison:** Accepts digital PDFs, scanned PDFs (`PyMuPDF` + `pytesseract`), and images (`Pillow` + `pytesseract`). Anonymised submissions are reviewed by the LLM against the lecturer's solution and class peers, generating numeric **scores (`0–100`)**, **class rankings**, and an explicit **peer comparison paragraph & table** vs class average and best solutions.
 
 ---
@@ -70,11 +70,11 @@ WARNING:  Lecturer link (keep private): http://localhost:8000/lecturer?key=<KEY>
 
 | Path | Audience | Purpose |
 |---|---|---|
-| `/` | Student | One-time ID/name setup, sound & QR check-in, custom KISS polls, reactions, topic confusion, Q&A, offline SW+IndexedDB comments, past lessons, PDF/image homework & peer comparison |
-| `/sw.js` | Browser | Service Worker caching shell + past lessons and replaying IndexedDB offline comment queue |
+| `/` | Student | Topic-organized smartphone app: one-time ID/name setup, sound & QR check-in, custom KISS polls, pace/topic confusion, anonymous Q&A, offline SW+IndexedDB comments, published slides & lesson summaries, PDF/image homework & peer comparison |
+| `/sw.js` | Browser | Service Worker caching student app shell + past lessons (`nochach-shell-v3`, bypassing `/lecturer*` and `/projector*`) and replaying IndexedDB offline comment queue |
 | `/diag` | Student | Hidden diagnostics page with dual-band signal meter (`high` / `low`), SNR, sample rate, decoded frames |
-| `/lecturer?key=<KEY>` | Lecturer | Lesson controls, CSV/XLSX roster import & missing-student tracking, YOLO photo headcount, live broadcast, Next Topic, attendance monitor (`#cnt-wifi`, flags) & CSV/XLSX export, QR/band toggles, custom-option polls, grouped questions, comments |
-| `/lecturer/report?key=<KEY>&lesson=<ID>` | Lecturer | Video/audio + PDF slides upload, FFmpeg + Whisper summary, media player synced to reaction peaks, draft Q&A & topic summaries |
+| `/lecturer?key=<KEY>` | Lecturer | Topic-organized dashboard (`נוכחות`, `הבנת הכיתה`, `סקרים`, `שאלות והערות`, `הצג הכל`), one-click full-classroom demo seeder, CSV/XLSX roster import & missing-student tracking, YOLO photo headcount with numbered green bounding-box overlay, live broadcast, attendance monitor & CSV/XLSX export |
+| `/lecturer/report?key=<KEY>&lesson=<ID>` | Lecturer | In-browser AI API key setup (`data/ai_config.json`), PDF/PPTX slides AI summary & student publishing (auto-creating a lesson if none exists), video/audio upload (`FFmpeg` + Whisper), media player synced to reaction peaks, draft Q&A & topic summaries |
 | `/lecturer/homework?key=<KEY>` | Lecturer | Create exercises, OCR upload inspection, run anonymised LLM review + explicit peer comparison & rankings, edit/hide, release |
 | `/projector?key=<KEY>` | Projector | Public screen showing only rotating QR fallback or revealed custom-option polls |
 
@@ -87,7 +87,7 @@ WARNING:  Lecturer link (keep private): http://localhost:8000/lecturer?key=<KEY>
 pytest -v                                  # Linux/macOS
 ```
 
-86 automated tests run via HTTP API + unit seams with fresh SQLite databases, `FakeClock`, and injectable adapters (`FakeLLM`, `FakeTranscriber`, `PassthroughMediaProcessor`, `FakeDetector`, mock OCR).
+90 automated tests run via HTTP API + unit seams with fresh SQLite databases, `FakeClock`, and injectable adapters (`FakeLLM`, `FakeTranscriber`, `PassthroughMediaProcessor`, `FakeDetector`, mock OCR).
 
 ---
 
@@ -118,6 +118,18 @@ The following enhancements have been implemented and verified across the applica
    - Anonymises peer submissions (`[הוסר]`) and outputs numeric scores (`0–100`), competition class rankings, `peer_comparison_paragraph`, and `comparison_table` alongside criteria feedback (`ADR-0005` amended).
 9. **Complete Software Engineering Documentation (`docs/`):**
    - Added and synchronized SoW, SRS, Technical Tools Report, Use Cases, Architecture & Mermaid UML Diagrams, Testing Strategy, Conclusion & Demo Script, System Design, Domain Glossary, and ADRs.
+
+10. **AI Presentation (`.pdf` / `.pptx`) Summary & Live API Key Configuration (`app/routes/report.py`, `app/files.py`, `app/config.py`):**
+   - Lecturers can upload digital PDFs, scanned PDFs (via OCR), or PowerPoint `.pptx` slide decks and click **"סכם מצגת ב-AI"** (`POST /api/lecturer/lessons/{id}/slides/summarize`) to generate, edit, and optionally publish a structured Hebrew AI summary to students (`POST /api/lecturer/lessons/{id}/slides/summary`) without requiring a video recording.
+   - Uploading or summarizing slides when no lesson exists yet automatically initializes a lesson named after the presentation file, and **"עבד דוח מחדש"** (`POST /api/lecturer/lessons/{id}/report/process`) runs cleanly on both active and ended lessons.
+   - API keys can be entered directly from the `/lecturer/report` UI (`POST /api/lecturer/ai-config`, persisted in `data/ai_config.json` and activated immediately without restarting), via a root `.env` file ([`.env.example`](.env.example) included), or via environment variables.
+11. **Annotated YOLO Auditorium Overlay, One-Click Demo Seeder & Topic-Organized UI (`app/vision.py`, `app/demo.py`, `app/static/`):**
+   - Empirically benchmarked and tuned [`YOLOPersonDetector`](app/vision.py) (`imgsz=1920, conf=0.18`) against the real `2000×1500` assignment classroom photo (`35/35` students detected with `0` false positives vs `12` at default `640px`), returning a numbered green bounding-box visual preview on `/lecturer` without saving student photos to disk.
+   - Added one-click full-classroom demo seeding (`POST /api/lecturer/demo-seed` in [`app/demo.py`](app/demo.py)), populating a live 35-student lesson, a completed lesson with published AI slides & recording summaries, and an 8-student graded homework exercise with peer comparisons.
+   - Redesigned `/lecturer` and `/` (student app) into clean topic-organized navigation views with live counters and status alerts.
+12. **Automatic Static-Asset Cache Busting & Resilient UI Controls (`app/main.py`, `app/static/sw.js`, `app/static/common.js`):**
+   - [`create_app`](app/main.py) automatically appends `?v=<mtime>` version query strings to all `/static/*.css` and `/static/*.js` references and serves `Cache-Control: no-cache, must-revalidate` headers, while `/sw.js` (`nochach-shell-v3`) purges stale caches and bypasses `/lecturer*` and `/projector*` routes.
+   - Hardened all frontend buttons with non-blocking Web Audio initialization (`safeStartAudio`), Hebrew error translation, and instant visual status banners.
 
 ---
 

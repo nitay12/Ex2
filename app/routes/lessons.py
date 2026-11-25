@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from .. import totp
 from ..context import (Ctx, attendance_open, checked_in_count, current_lesson, final_qr_active,
                        get_lesson, loads, normalize_student_id, planned_end, qr_visible, require_lecturer)
+from ..demo import seed_full_classroom_demo
 from ..files import parse_roster_upload, read_image_upload
 from ..live import latest_poll, match_lesson_roster, poll_rounds, reaction_stats, topic_stats
 from ..vision import DetectorError
@@ -278,6 +279,7 @@ def count_attendance_from_photo(
     out = _photo_comparison(checked_in, people_count, now, ctx.settings.photo_discrepancy_ratio)
     out["confidence_avg"] = result.get("confidence_avg")
     out["model"] = result.get("model")
+    out["annotated_image"] = result.get("annotated_image")
     return out
 
 
@@ -315,3 +317,9 @@ def clear_lesson_roster(lesson_id: int, ctx: Ctx = Depends(require_lecturer)):
     get_lesson(ctx, lesson_id)
     ctx.db.execute("DELETE FROM lesson_roster WHERE lesson_id=?", (lesson_id,))
     return {"cleared": True, "lesson_id": lesson_id}
+
+
+@router.post("/demo-seed")
+def load_demo_classroom_data(ctx: Ctx = Depends(require_lecturer)):
+    """Populate rich sample classroom data (live lesson, completed lesson report, and graded homework)."""
+    return seed_full_classroom_demo(ctx)

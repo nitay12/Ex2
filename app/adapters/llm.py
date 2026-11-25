@@ -34,6 +34,8 @@ class LLM(Protocol):
 
     def topic_summary(self, topic: str, transcript: str, slides: str) -> str: ...
 
+    def summarize_slides(self, slides: str, topics: list[str]) -> str: ...
+
     def review_submission(self, requirements: str, criteria: list[str], solution: str,
                           submission: str, peers: list[str]) -> dict:
         """-> {score, summary, peer_comparison_paragraph, comparison_table, criteria}"""
@@ -45,7 +47,7 @@ class NullLLM:
     def _fail(self, *a, **k):
         raise AdapterError("LLM not configured (set NOCHACH_LLM_API_KEY)")
 
-    clarify = group_questions = summarize = suggest_topics = _fail
+    clarify = group_questions = summarize = summarize_slides = suggest_topics = _fail
     draft_answer = topic_summary = review_submission = _fail
 
 
@@ -79,6 +81,18 @@ class OpenAICompatibleLLM:
                                     "https://generativelanguage.googleapis.com/v1beta/openai"),
             model=os.environ.get("NOCHACH_LLM_MODEL", "gemini-2.5-flash"),
         )
+
+    @classmethod
+    def from_settings(cls, settings) -> "OpenAICompatibleLLM | NullLLM":
+        from ..config import read_ai_config
+        cfg = read_ai_config(settings)
+        key = (cfg.get("llm_api_key") or os.environ.get("NOCHACH_LLM_API_KEY", "")).strip()
+        if not key:
+            return NullLLM()
+        base_url = (cfg.get("llm_base_url") or os.environ.get(
+            "NOCHACH_LLM_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai")).strip()
+        model = (cfg.get("llm_model") or os.environ.get("NOCHACH_LLM_MODEL", "gemini-2.5-flash")).strip()
+        return cls(api_key=key, base_url=base_url, model=model)
 
     def _json(self, prompt: str, timeout: float | None = None) -> Any:
         try:
@@ -168,6 +182,15 @@ class OpenAICompatibleLLM:
             "Hebrew summary that re-explains it step by step with one example, based on the "
             f"transcript and slides.\n\nTranscript:\n{_clip(transcript, 40000)}\n\n"
             f"Slides:\n{_clip(slides, 15000)}\n"
+            'Shape: {"summary": string}'
+        )
+        return str(data["summary"])
+
+    def summarize_slides(self, slides: str, topics: list[str]) -> str:
+        data = self._json(
+            "Summarise these uploaded lecture slides / presentation in clear, structured Hebrew "
+            "(bullet points organised by slide/topic, key concepts, definitions, formulas/examples, "
+            f"and main takeaways). Lesson topics (if any): {topics}\n\nSlides:\n{_clip(slides, 60000)}\n"
             'Shape: {"summary": string}'
         )
         return str(data["summary"])

@@ -22,6 +22,8 @@ CREATE TABLE IF NOT EXISTS lessons (
     qr_open INTEGER NOT NULL DEFAULT 0,
     slides_path TEXT,
     slides_text TEXT,
+    slides_summary TEXT,
+    slides_summary_published INTEGER NOT NULL DEFAULT 0,
     recording_path TEXT,
     recording_name TEXT,
     recording_type TEXT,
@@ -221,6 +223,8 @@ class Database:
             ("submissions", "mime_type", "TEXT NOT NULL DEFAULT 'application/pdf'"),
             ("lessons", "photo_count", "INTEGER"),
             ("lessons", "photo_at", "REAL"),
+            ("lessons", "slides_summary", "TEXT"),
+            ("lessons", "slides_summary_published", "INTEGER NOT NULL DEFAULT 0"),
         )
         for table, col, ddl in migrations:
             cols = {r["name"] for r in self._conn.execute(f"PRAGMA table_info({table})").fetchall()}

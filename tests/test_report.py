@@ -298,3 +298,103 @@ def test_upload_video_triggers_background_media_pipeline(tmp_path):
     assert rep["status"] == "done" and called == ["recording.mp4"]
     c.close()
     app.state.ctx.db.close()
+
+
+def _make_pptx(slide_texts: list[str]) -> bytes:
+    import io
+    import zipfile
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("ppt/presentation.xml", "<p:presentation xmlns:p='http://schemas.openxmlformats.org/presentationml/2006/main'/>")
+        for idx, txt in enumerate(slide_texts, start=1):
+            xml = (
+                "<p:sld xmlns:p='http://schemas.openxmlformats.org/presentationml/2006/main' "
+                "xmlns:a='http://schemas.openxmlformats.org/drawingml/2006/main'>"
+                f"<p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>{txt}</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld>"
+                "</p:sld>"
+            )
+            zf.writestr(f"ppt/slides/slide{idx}.xml", xml)
+    return buf.getvalue()
+
+
+def test_slides_ai_summary_pdf_and_pptx_and_student_publish(env):
+    lesson = env.start(topics=["מבוא לחישוב", "אוטומטים"])
+    lid = lesson["id"]
+
+    # Reject non-PDF / non-PPTX files
+    bad = env.client.post(f"/api/lecturer/lessons/{lid}/slides", headers=env.lh,
+                          files={"file": ("notes.txt", b"plain text", "text/plain")})
+    assert bad.status_code == 422
+
+    # Cannot summarize before slides are uploaded
+    assert env.client.post(f"/api/lecturer/lessons/{lid}/slides/summarize", headers=env.lh).status_code == 422
+
+    # Upload PPTX presentation and summarize directly via AI without any video recording
+    pptx_bytes = _make_pptx(["מכונת טיורינג דטרמיניסטית", "שפות רגולריות ואוטומט סופי"])
+    up = env.client.post(
+        f"/api/lecturer/lessons/{lid}/slides",
+        headers=env.lh,
+        files={"file": ("lecture1.pptx", pptx_bytes, "application/vnd.openxmlformats-officedocument.presentationml.presentation")},
+    )
+    assert up.status_code == 200 and up.json()["text_chars"] > 10
+
+    s_res = env.client.post(f"/api/lecturer/lessons/{lid}/slides/summarize", headers=env.lh)
+    assert s_res.status_code == 200
+    assert s_res.json()["slides_summary"] == "סיכום המצגת"
+    assert s_res.json()["slides_summary_published"] is False
+
+    # Student page hides unpublished slides summary until lecturer approves & publishes
+    assert env.client.get(f"/api/student/lessons/{lid}").json()["slides_summary"] is None
+
+    pub = env.client.post(
+        f"/api/lecturer/lessons/{lid}/slides/summary",
+        headers=env.lh,
+        json={"published": True, "summary": "סיכום מצגת ערוך ומאושר לסטודנטים"},
+    )
+    assert pub.status_code == 200 and pub.json()["slides_summary_published"] is True
+    assert env.client.get(f"/api/student/lessons/{lid}").json()["slides_summary"] == "סיכום מצגת ערוך ומאושר לסטודנטים"
+
+
+def test_runtime_ai_config_and_dotenv_loading(tmp_path, monkeypatch):
+    from conftest import KEY, START
+    from fastapi.testclient import TestClient
+    from app.clock import FakeClock
+    from app.config import Settings, load_dotenv_file
+    from app.main import create_app
+
+    monkeypatch.delenv("NOCHACH_LLM_API_KEY", raising=False)
+    monkeypatch.delenv("NOCHACH_STT_API_KEY", raising=False)
+
+    # Verify .env loader populates unset env vars cleanly
+    env_file = tmp_path / ".env"
+    env_file.write_text('NOCHACH_LLM_MODEL="gemini-2.5-pro"\n# comment\n', encoding="utf-8")
+    monkeypatch.delenv("NOCHACH_LLM_MODEL", raising=False)
+    load_dotenv_file(env_file)
+    assert __import__("os").environ.get("NOCHACH_LLM_MODEL") == "gemini-2.5-pro"
+
+    app = create_app(Settings(data_dir=tmp_path, lecturer_key=KEY), clock=FakeClock(START))
+    c = TestClient(app)
+    lh = {"X-Lecturer-Key": KEY}
+
+    cfg0 = c.get("/api/lecturer/ai-config", headers=lh).json()
+    assert cfg0["llm_configured"] is False and cfg0["stt_configured"] is False
+
+    # Summarizing slides before configuring key returns 503 with clear message
+    lid = c.post("/api/lecturer/lessons", headers=lh, json={"title": "שיעור בדיקה"}).json()["id"]
+    c.post(f"/api/lecturer/lessons/{lid}/slides", headers=lh,
+           files={"file": ("s.pdf", _pdf("Slide content here for summary"), "application/pdf")})
+    assert c.post(f"/api/lecturer/lessons/{lid}/slides/summarize", headers=lh).status_code == 503
+
+    # Save keys at runtime via /api/lecturer/ai-config -> activates adapters immediately & masks raw keys
+    cfg1 = c.post("/api/lecturer/ai-config", headers=lh, json={
+        "llm_api_key": "AIzaSyTestKey9876",
+        "llm_model": "gemini-2.5-flash",
+        "stt_api_key": "sk-test-whisper-4321",
+    }).json()
+    assert cfg1["llm_configured"] is True and cfg1["stt_configured"] is True
+    assert cfg1["llm_key_hint"] == "••••9876" and "AIzaSyTestKey" not in str(cfg1)
+    assert (tmp_path / "ai_config.json").is_file()
+
+    c.close()
+    app.state.ctx.db.close()

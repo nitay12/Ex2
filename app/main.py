@@ -2,11 +2,12 @@
 adapters so tests can inject a fresh database, a fake clock and fake adapters."""
 from __future__ import annotations
 
+import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
 from .adapters.llm import LLM, OpenAICompatibleLLM
@@ -30,6 +31,17 @@ PAGES = {
     "/projector": "projector.html",
 }
 
+# Matches src="/static/x.js" / href="/static/x.css" (without an existing ?query)
+ASSET_REF = re.compile(r'((?:src|href)="/static/[^"?]+\.(?:js|css))"')
+
+
+def asset_version() -> str:
+    """Newest modification time of any static asset; changes whenever a file is edited."""
+    try:
+        return str(int(max(p.stat().st_mtime for p in STATIC.iterdir() if p.is_file())))
+    except ValueError:
+        return "0"
+
 
 def create_app(settings: Settings | None = None, clock: Clock | None = None,
                llm: LLM | None = None, transcriber: Transcriber | None = None,
@@ -40,8 +52,8 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None,
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     settings.upload_dir.mkdir(parents=True, exist_ok=True)
     ctx = Ctx(settings=settings, db=Database(settings.db_path), clock=clock or Clock(),
-              llm=llm or OpenAICompatibleLLM.from_env(),
-              transcriber=transcriber or OpenAICompatibleTranscriber.from_env(),
+              llm=llm or OpenAICompatibleLLM.from_settings(settings),
+              transcriber=transcriber or OpenAICompatibleTranscriber.from_settings(settings),
               media=media or FFmpegMediaProcessor(),
               ocr=ocr,
               detector=detector or YOLOPersonDetector())
@@ -62,7 +74,12 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None,
 
     def page(name: str):
         def handler():
-            return FileResponse(STATIC / name, headers={"Cache-Control": "no-cache"})
+            html = (STATIC / name).read_text(encoding="utf-8")
+            # Cache-busting: /static/app.css -> /static/app.css?v=<mtime>, so a browser can never
+            # combine a fresh page with stale cached scripts/styles (which made buttons look dead).
+            ver = asset_version()
+            html = ASSET_REF.sub(lambda m: f'{m.group(1)}?v={ver}"', html)
+            return HTMLResponse(html, headers={"Cache-Control": "no-cache, no-store, must-revalidate"})
         return handler
 
     for path, name in PAGES.items():
@@ -84,6 +101,9 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None,
         response.headers.setdefault("Referrer-Policy", "no-referrer")  # keeps the lecturer key out of referrers
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("Permissions-Policy", "microphone=(self), camera=()")
+        if request.url.path.startswith("/static/"):
+            # Always revalidate static assets (cheap thanks to ETag) so edits appear immediately.
+            response.headers["Cache-Control"] = "no-cache, must-revalidate"
         return response
 
     return app

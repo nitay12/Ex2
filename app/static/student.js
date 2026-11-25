@@ -32,6 +32,20 @@
     if (tab === 'homework') loadHomework();
   }
 
+  // ---------- Inner Student Participation Topic Tabs ----------
+  function switchStudentTopicTab(subTab) {
+    document.querySelectorAll('.topic-nav-btn[data-stu-tab]').forEach(b => {
+      b.classList.toggle('active', b.dataset.stuTab === subTab);
+    });
+    document.querySelectorAll('.stu-topic-pane[data-stu-pane]').forEach(p => {
+      p.classList.toggle('pane-hidden', p.dataset.stuPane !== subTab);
+    });
+  }
+
+  document.querySelectorAll('.topic-nav-btn[data-stu-tab]').forEach(btn => {
+    btn.addEventListener('click', () => switchStudentTopicTab(btn.dataset.stuTab));
+  });
+
   // ---------- Profile Setup ----------
   function renderChip() {
     const p = N.getProfile();
@@ -306,6 +320,10 @@
   // ---------- Live Participation Rendering ----------
   function renderParticipation(data) {
     $('live-lesson-title').textContent = data.lesson.title;
+    const activeTopic = (data.topics || []).find(t => t.current);
+    $('live-current-topic-pill').textContent = activeTopic
+      ? `נושא נלמד כעת: ${activeTopic.name}`
+      : '';
 
     // Poll
     const pollCard = $('poll-card');
@@ -587,7 +605,13 @@
     const pending = Off ? await Off.listQueuedComments(lessonId) : [];
     let html = '';
 
-    html += `<div class="card"><h3>סיכומים ממוקדים לנושאים מורכבים</h3>`;
+    if (data.slides_summary) {
+      html += `<div class="card"><h3>📚 סיכום המצגת</h3>
+        <div style="white-space:pre-wrap">${N.esc(data.slides_summary)}</div>
+      </div>`;
+    }
+
+    html += `<div class="card"><h3>💡 סיכומים ממוקדים לנושאים מורכבים</h3>`;
     if (data.summaries.length) {
       html += data.summaries.map(s => `
         <div style="padding:10px;background:var(--surface-2);border-radius:10px;margin-bottom:8px">

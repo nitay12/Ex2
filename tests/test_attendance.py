@@ -276,3 +276,29 @@ def test_yolo_person_detector_uses_class_0_no_facial_recognition(monkeypatch):
     assert seen["weights"] == "yolov8n.pt"
     assert seen["classes"] == [0]  # generic person detection ONLY
     assert res["count"] == 3 and res["confidence_avg"] == 0.9
+
+
+def test_yolo_annotated_green_boxes_preview(monkeypatch):
+    import sys
+    import types
+    from app.vision import YOLOPersonDetector
+
+    class _BoxesWithXYXY:
+        def __init__(self):
+            self.conf = [0.88, 0.76]
+            self.xyxy = [[5.0, 8.0, 28.0, 55.0], [32.0, 10.0, 58.0, 56.0]]
+        def __len__(self):
+            return 2
+
+    class _FakeYOLO:
+        def __init__(self, weights):
+            pass
+        def predict(self, img, classes=None, imgsz=None, conf=None, iou=None, verbose=None):
+            return [types.SimpleNamespace(boxes=_BoxesWithXYXY())]
+
+    monkeypatch.setitem(sys.modules, "ultralytics", types.SimpleNamespace(YOLO=_FakeYOLO))
+    det = YOLOPersonDetector()
+    res = det.count_people(_tiny_png())
+    assert res["count"] == 2
+    assert isinstance(res["annotated_image"], str)
+    assert res["annotated_image"].startswith("data:image/jpeg;base64,")

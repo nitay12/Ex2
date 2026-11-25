@@ -1,18 +1,22 @@
 """Lesson report: recording/slides upload, background transcription and LLM
-work, the reaction timeline, draft answers, focused topic summaries, and the
-student-facing lesson pages."""
+work, AI presentation summary, runtime AI config, the reaction timeline,
+draft answers, focused topic summaries, and the student-facing lesson pages."""
 from __future__ import annotations
 
+import os
+import shutil
 from pathlib import Path
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from ..adapters.llm import AdapterError
+from ..adapters.llm import AdapterError, NullLLM, OpenAICompatibleLLM
+from ..adapters.transcription import NullTranscriber, OpenAICompatibleTranscriber
+from ..config import read_ai_config, write_ai_config
 from ..context import (Ctx, checked_in_count, comments_open, dumps, get_ctx, get_lesson,
                        lesson_topics, loads, pct, require_lecturer)
-from ..files import pdf_text, read_pdf_upload, safe_ext, save_upload
+from ..files import read_slides_upload, safe_ext, save_upload
 from ..live import REACTIONS, poll_rounds
 
 router = APIRouter(prefix="/api")
@@ -29,6 +33,65 @@ class DraftAction(BaseModel):
 class TopicSummary(BaseModel):
     published: bool
     summary: str | None = Field(default=None, max_length=10000)
+
+
+class AIConfigBody(BaseModel):
+    llm_api_key: str | None = Field(default=None, max_length=500)
+    llm_base_url: str | None = Field(default=None, max_length=500)
+    llm_model: str | None = Field(default=None, max_length=200)
+    stt_api_key: str | None = Field(default=None, max_length=500)
+    stt_base_url: str | None = Field(default=None, max_length=500)
+    stt_model: str | None = Field(default=None, max_length=200)
+
+
+# ----------------------------------------------------------- runtime AI config
+
+def _mask_key(key: str) -> str:
+    key = (key or "").strip()
+    if not key:
+        return ""
+    return f"••••{key[-4:]}" if len(key) >= 4 else "••••"
+
+
+def _ai_config_status(ctx: Ctx) -> dict:
+    cfg = read_ai_config(ctx.settings)
+    llm_ok = not isinstance(ctx.llm, NullLLM)
+    stt_ok = not isinstance(ctx.transcriber, NullTranscriber)
+    llm_key = getattr(ctx.llm, "api_key", "") or cfg.get("llm_api_key", "") or os.environ.get("NOCHACH_LLM_API_KEY", "")
+    stt_key = getattr(ctx.transcriber, "api_key", "") or cfg.get("stt_api_key", "") or os.environ.get("NOCHACH_STT_API_KEY", "")
+    return {
+        "llm_configured": llm_ok,
+        "llm_key_hint": _mask_key(llm_key),
+        "llm_base_url": getattr(ctx.llm, "base_url", None) or cfg.get("llm_base_url") or os.environ.get(
+            "NOCHACH_LLM_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai"),
+        "llm_model": getattr(ctx.llm, "model", None) or cfg.get("llm_model") or os.environ.get(
+            "NOCHACH_LLM_MODEL", "gemini-2.5-flash"),
+        "stt_configured": stt_ok,
+        "stt_key_hint": _mask_key(stt_key),
+        "stt_base_url": getattr(ctx.transcriber, "base_url", None) or cfg.get("stt_base_url") or os.environ.get(
+            "NOCHACH_STT_BASE_URL", "https://api.openai.com/v1"),
+        "stt_model": getattr(ctx.transcriber, "model", None) or cfg.get("stt_model") or os.environ.get(
+            "NOCHACH_STT_MODEL", "whisper-1"),
+        "ffmpeg_installed": shutil.which("ffmpeg") is not None,
+    }
+
+
+@router.get("/lecturer/ai-config")
+def get_ai_config(ctx: Ctx = Depends(require_lecturer)):
+    return _ai_config_status(ctx)
+
+
+@router.post("/lecturer/ai-config")
+def update_ai_config(body: AIConfigBody, ctx: Ctx = Depends(require_lecturer)):
+    cfg = dict(read_ai_config(ctx.settings))
+    for field_name in ("llm_api_key", "llm_base_url", "llm_model", "stt_api_key", "stt_base_url", "stt_model"):
+        val = getattr(body, field_name)
+        if val is not None and val.strip():
+            cfg[field_name] = val.strip()
+    write_ai_config(ctx.settings, cfg)
+    ctx.llm = OpenAICompatibleLLM.from_settings(ctx.settings)
+    ctx.transcriber = OpenAICompatibleTranscriber.from_settings(ctx.settings)
+    return _ai_config_status(ctx)
 
 
 # ------------------------------------------------------------------ uploads
@@ -55,20 +118,53 @@ def upload_recording(lesson_id: int, background: BackgroundTasks,
 @router.post("/lecturer/lessons/{lesson_id}/slides")
 def upload_slides(lesson_id: int, file: UploadFile = File(...), ctx: Ctx = Depends(require_lecturer)):
     get_lesson(ctx, lesson_id)
-    data = read_pdf_upload(file, ctx.settings.max_pdf_mb)
-    dest = ctx.settings.upload_dir / f"lesson_{lesson_id}" / "slides.pdf"
+    data, ext, text = read_slides_upload(file, ctx.settings.max_pdf_mb, ctx.ocr)
+    dest = ctx.settings.upload_dir / f"lesson_{lesson_id}" / f"slides{ext}"
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_bytes(data)
-    text = pdf_text(data)
     ctx.db.execute("UPDATE lessons SET slides_path=?, slides_text=? WHERE id=?", (str(dest), text, lesson_id))
     return {"saved": True, "text_chars": len(text)}
 
 
+@router.post("/lecturer/lessons/{lesson_id}/slides/summarize")
+def summarize_lesson_slides(lesson_id: int, ctx: Ctx = Depends(require_lecturer)):
+    lesson = get_lesson(ctx, lesson_id)
+    slides = (lesson.get("slides_text") or "").strip()
+    if not slides:
+        raise HTTPException(422, "upload slides with readable text first")
+    topics = [t["name"] for t in lesson_topics(ctx, lesson_id)]
+    try:
+        summary = ctx.llm.summarize_slides(slides, topics)
+    except AdapterError as exc:
+        raise HTTPException(503, str(exc)) from exc
+    ctx.db.execute("UPDATE lessons SET slides_summary=? WHERE id=?", (summary, lesson_id))
+    updated = get_lesson(ctx, lesson_id)
+    return {
+        "slides_summary": updated["slides_summary"],
+        "slides_summary_published": bool(updated["slides_summary_published"]),
+    }
+
+
+@router.post("/lecturer/lessons/{lesson_id}/slides/summary")
+def publish_slides_summary(lesson_id: int, body: TopicSummary, ctx: Ctx = Depends(require_lecturer)):
+    lesson = get_lesson(ctx, lesson_id)
+    summary = body.summary.strip() if body.summary is not None else (lesson.get("slides_summary") or "")
+    if body.published and not summary:
+        raise HTTPException(422, "no slides summary to publish")
+    ctx.db.execute(
+        "UPDATE lessons SET slides_summary=?, slides_summary_published=? WHERE id=?",
+        (summary or None, int(body.published), lesson_id),
+    )
+    return {
+        "lesson_id": lesson_id,
+        "slides_summary": summary or None,
+        "slides_summary_published": body.published,
+    }
+
+
 @router.post("/lecturer/lessons/{lesson_id}/report/process")
 def reprocess(lesson_id: int, background: BackgroundTasks, ctx: Ctx = Depends(require_lecturer)):
-    lesson = get_lesson(ctx, lesson_id)
-    if lesson["ended_at"] is None:
-        raise HTTPException(409, "end the lesson first")
+    get_lesson(ctx, lesson_id)
     ctx.db.execute("UPDATE lessons SET report_status='processing', report_error=NULL WHERE id=?", (lesson_id,))
     background.add_task(process_report, ctx, lesson_id)
     return {"report_status": "processing"}
@@ -92,7 +188,7 @@ def _excerpt(segments: list[dict], start: float | None, end: float | None) -> st
 
 
 def process_report(ctx: Ctx, lesson_id: int) -> None:
-    """Transcribe, summarise, suggest topics, draft answers and focused summaries.
+    """Transcribe, summarise recording & slides, suggest topics, draft answers and focused summaries.
     Every step is independent: a failure is recorded and the rest still runs."""
     lesson = get_lesson(ctx, lesson_id)
     errors: list[str] = []
@@ -121,7 +217,7 @@ def process_report(ctx: Ctx, lesson_id: int) -> None:
                 c.execute("DELETE FROM topics WHERE lesson_id=? AND suggested=1", (lesson_id,))
                 for i, t in enumerate(suggested):
                     start = rec0 + float(t["start"])
-                    end = rec0 + float(suggested[i + 1]["start"]) if i + 1 < len(suggested) else lesson["ended_at"]
+                    end = rec0 + float(suggested[i + 1]["start"]) if i + 1 < len(suggested) else (lesson["ended_at"] or ctx.now())
                     c.execute("INSERT INTO topics (lesson_id, idx, name, started_at, ended_at, suggested) "
                               "VALUES (?,?,?,?,?,1)", (lesson_id, i + 1, str(t["name"])[:120], start, end))
         except (AdapterError, KeyError, TypeError, ValueError) as exc:
@@ -133,6 +229,13 @@ def process_report(ctx: Ctx, lesson_id: int) -> None:
             ctx.db.execute("UPDATE lessons SET summary=? WHERE id=?", (summary, lesson_id))
         except AdapterError as exc:
             errors.append(f"summary: {exc}")
+
+    if slides.strip():
+        try:
+            s_summary = ctx.llm.summarize_slides(slides, [t["name"] for t in topics])
+            ctx.db.execute("UPDATE lessons SET slides_summary=? WHERE id=?", (s_summary, lesson_id))
+        except AdapterError as exc:
+            errors.append(f"slides summary: {exc}")
 
     if text or slides:
         for q in ctx.db.all("SELECT * FROM questions WHERE lesson_id=? AND answered_in_class=0 "
@@ -233,6 +336,9 @@ def report(lesson_id: int, ctx: Ctx = Depends(require_lecturer)):
         "recording_type": lesson["recording_type"],
         "recording_started_at": rec0,
         "has_slides": bool(lesson["slides_path"]),
+        "slides_chars": len(lesson["slides_text"] or ""),
+        "slides_summary": lesson.get("slides_summary"),
+        "slides_summary_published": bool(lesson.get("slides_summary_published")),
         "has_transcript": transcript is not None,
         "summary": lesson["summary"],
         "checked_in": total,
@@ -300,8 +406,14 @@ def student_lesson_page(lesson_id: int, ctx: Ctx = Depends(get_ctx)):
                          "ORDER BY id", (lesson_id,))
     summaries = ctx.db.all("SELECT name AS topic, summary FROM topics WHERE lesson_id=? AND summary_published=1 "
                            "AND summary IS NOT NULL ORDER BY suggested, idx", (lesson_id,))
+    slides_sum = (
+        lesson["slides_summary"]
+        if lesson.get("slides_summary_published") and lesson.get("slides_summary")
+        else None
+    )
     return {"id": lesson["id"], "title": lesson["title"], "started_at": lesson["started_at"],
             "live": lesson["ended_at"] is None, "comments_open": comments_open(ctx, lesson),
+            "slides_summary": slides_sum,
             "answers": answers, "summaries": summaries,
             "next_lesson_count": ctx.db.scalar("SELECT COUNT(*) FROM questions WHERE lesson_id=? AND "
                                                "status='next_lesson'", (lesson_id,)) or 0}

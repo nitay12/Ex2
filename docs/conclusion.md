@@ -10,8 +10,8 @@ We designed, documented, and implemented **נוכח (Nochach)** — an end-to-en
 - **OCR + LLM Homework Review & Peer Comparison:** Accepts digital PDFs, scanned PDFs (`PyMuPDF`), and images (`Pillow` + `pytesseract`), producing anonymised reviews with numeric scores (`0–100`), class rankings, and explicit peer comparison paragraphs and tables.
 
 ### Quantitative Verification Results
-- **Automated Test Suite (`pytest -v`):** **86 passed** across 7 test suites (`test_attendance`, `test_qr_projector`, `test_participation`, `test_report`, `test_homework`, `test_export`, `test_lessons`) using isolated SQLite databases, `FakeClock`, `FakeLLM`, `FakeTranscriber`, `FakeDetector`, and temporary PNG/PDF/MP4/CSV/XLSX test fixtures.
-- **Contract & Smoke Check (`verify_app.py`):** **49/49** frontend API endpoints matched against **50** FastAPI OpenAPI paths, HTML-JS DOM ID cross-checks, static asset mounts (`/sw.js`, `/static/offline.js`), and live `uvicorn` `/api/health` startup all passed.
+- **Automated Test Suite (`pytest -v`):** **90 passed** across 7 test suites (`test_attendance`, `test_qr_projector`, `test_participation`, `test_report`, `test_homework`, `test_export`, `test_lessons`) using isolated SQLite databases, `FakeClock`, `FakeLLM`, `FakeTranscriber`, `FakeDetector`, and temporary PNG/PDF/PPTX/MP4/CSV/XLSX test fixtures.
+- **Contract & Smoke Check (`verify_app.py`):** **53/53** frontend API endpoints matched against **54** FastAPI OpenAPI paths, HTML-JS DOM ID cross-checks, static asset mounts (`/sw.js`, `/static/offline.js`), and live `uvicorn` `/api/health` startup all passed.
 
 ---
 
