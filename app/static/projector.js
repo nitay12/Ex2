@@ -74,7 +74,8 @@
           ${renderPollRounds(state.poll.rounds)}`;
       } else {
         lastQrUrl = '';
-        $('proj-body').innerHTML = `<p style="font-size:1.2rem;color:#94a3b8;margin:12px 0 0">השיעור מתנהל כעת</p>`;
+        const idleText = state.title ? 'השיעור מתנהל כעת' : 'המסך יתעדכן כשהמרצה יתחיל שיעור';
+        $('proj-body').innerHTML = `<p style="font-size:1.2rem;color:#94a3b8;margin:12px 0 0">${idleText}</p>`;
       }
     } catch (err) {
       if (err.status === 401) renderAuthError();

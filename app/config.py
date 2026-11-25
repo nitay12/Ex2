@@ -61,6 +61,34 @@ def _networks(raw: str) -> list:
     return nets
 
 
+def lan_ip() -> str | None:
+    """This machine's address on the local network, so phones on the same
+    Wi-Fi can open links that would otherwise say ``localhost``. Opening a UDP
+    socket sends no packets; it only asks the OS which interface it would use."""
+    import socket
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("10.255.255.255", 1))
+            ip = s.getsockname()[0]
+    except OSError:
+        return None
+    return None if ip.startswith("127.") else ip
+
+
+def phone_reachable_base(base: str) -> str:
+    """Replace a loopback host in ``base`` with the LAN address, keeping the
+    scheme and port. Any other host is returned unchanged."""
+    from urllib.parse import urlsplit, urlunsplit
+    parts = urlsplit(base)
+    if parts.hostname not in ("localhost", "127.0.0.1", "::1"):
+        return base
+    ip = lan_ip()
+    if not ip:
+        return base
+    netloc = f"{ip}:{parts.port}" if parts.port else ip
+    return urlunsplit((parts.scheme, netloc, parts.path, "", "")).rstrip("/")
+
+
 @dataclass
 class Settings:
     data_dir: Path = Path("data")
@@ -81,8 +109,8 @@ class Settings:
     late_after_min: int = 10         # check-ins after this are "late"
     default_duration_min: int = 90   # planned lesson length (for final QR)
     final_qr_min: int = 5            # QR auto-shown this long before planned end
-    qr_step_s: int = 5               # QR code rotation
-    qr_accept_windows: int = 3       # current + 2 previous QR windows accepted
+    qr_step_s: int = 10              # QR code rotation
+    qr_accept_windows: int = 3       # current + 2 previous QR windows accepted (20-30 s to scan)
     qr_ticket_ttl_s: int = 180       # time to finish first-time setup after scan
     band_switch_ratio: float = 0.40  # error/flag share that triggers band switch
     band_switch_min_events: int = 5
