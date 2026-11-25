@@ -514,7 +514,6 @@ footer.subtle {
   color: var(--muted);
 }
 
-<<<<<<< HEAD
 /* Topic-organized navigation & friendly layout helpers */
 .pane-hidden { display: none !important; }
 
@@ -660,28 +659,4 @@ footer.subtle {
 .student-hero-status {
   background: linear-gradient(135deg, #f0fdf4 0%, #eff6ff 100%);
   border-color: #bbf7d0;
-=======
-/* Lecturer live dashboard: lesson header + tabs */
-.tabs.tabs-4 { grid-template-columns: repeat(4, 1fr); position: sticky; top: 64px; z-index: 15; box-shadow: var(--shadow); }
-.tab-cnt {
-  display: inline-block;
-  min-width: 20px;
-  padding: 0 6px;
-  margin-inline-start: 4px;
-  border-radius: 999px;
-  font-size: 0.75rem;
-  line-height: 20px;
-  background: var(--primary-soft);
-  color: var(--primary-hover);
-}
-.tab-cnt.danger { background: var(--danger); color: #fff; }
-.tab-cnt.success { background: var(--success-soft); color: var(--success); }
-.lesson-head { border-inline-start: 4px solid var(--primary); }
-.head-stat { display: flex; flex-direction: column; align-items: center; padding: 0 10px; line-height: 1.1; }
-.head-stat span { font-size: 1.5rem; font-weight: 800; }
-.head-stat small { color: var(--muted); font-size: 0.75rem; }
-.tools-card summary { cursor: pointer; }
-@media (max-width: 640px) {
-  .tabs.tabs-4 { grid-template-columns: repeat(2, 1fr); position: static; }
->>>>>>> 677db8bd1188a468817fb8ad132d84b7a0bf69d2
 }
