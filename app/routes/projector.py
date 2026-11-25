@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import Response
 
 from .. import totp
+from ..config import phone_reachable_base
 from ..context import Ctx, current_lesson, final_qr_active, loads, qr_visible, require_lecturer
 from ..live import poll_rounds, revealed_poll
 
@@ -17,7 +18,8 @@ router = APIRouter(prefix="/api/projector")
 def _qr_url(ctx: Ctx, request: Request, lesson: dict, now: float) -> tuple[str, float]:
     step = ctx.settings.qr_step_s
     code = totp.short_code(lesson["secret"], "qr", int(now // step))
-    base = ctx.settings.public_base_url or str(request.base_url).rstrip("/")
+    # A QR that says "localhost" can't be opened by a phone, so swap in the LAN address.
+    base = ctx.settings.public_base_url or phone_reachable_base(str(request.base_url).rstrip("/"))
     return f"{base}/?qr={code}", step - (now % step)
 
 

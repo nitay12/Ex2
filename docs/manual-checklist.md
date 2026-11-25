@@ -34,6 +34,6 @@ Because the acoustic modem (`app/static/modem.js`) depends on real laptop speake
 
 ## 5. QR fallback & projector isolation
 - [ ] Open `/projector?key=<KEY>` on a second window/monitor. Verify it shows only idle state (never attendance, flags, or questions).
-- [ ] Toggle QR fallback on the dashboard -> verify QR appears on `/projector` and rotates every 5 s.
+- [ ] Toggle QR fallback on the dashboard -> verify QR appears on `/projector` and rotates every 10 s and its URL is not `localhost` (LAN address or `NOCHACH_PUBLIC_URL`).
 - [ ] Scan the QR with the phone's built-in camera app -> verify it opens `/?qr=...`, redeems a ticket, checks in (even for a first-time student typing ID+name), and appears with `Method = QR`.
 - [ ] Near `planned_end - 5 min`, verify the final QR appears automatically on `/projector`.

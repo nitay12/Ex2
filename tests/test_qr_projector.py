@@ -51,10 +51,21 @@ def test_qr_code_changes_every_few_seconds_and_expires(env):
     lesson = env.start()
     env.client.post(f"/api/lecturer/lessons/{lesson['id']}/qr", headers=env.lh, json={"open": True})
     code = _qr_code(env)
-    env.clock.advance(5)
+    env.clock.advance(10)
     assert _qr_code(env) != code
-    env.clock.advance(15)
+    assert env.client.post("/api/qr/redeem", json={"code": code}).json()["status"] == "ok"
+    env.clock.advance(20)
     assert env.client.post("/api/qr/redeem", json={"code": code}).json()["status"] == "expired"
+
+
+def test_loopback_base_url_is_swapped_for_lan_address(monkeypatch):
+    from app import config
+    monkeypatch.setattr(config, "lan_ip", lambda: "192.168.1.20")
+    assert config.phone_reachable_base("http://localhost:8000") == "http://192.168.1.20:8000"
+    assert config.phone_reachable_base("http://127.0.0.1:47200") == "http://192.168.1.20:47200"
+    assert config.phone_reachable_base("https://nochach.test") == "https://nochach.test"
+    monkeypatch.setattr(config, "lan_ip", lambda: None)
+    assert config.phone_reachable_base("http://localhost:8000") == "http://localhost:8000"
 
 
 def test_qr_ticket_gives_time_for_first_time_setup_but_is_single_use(env):
