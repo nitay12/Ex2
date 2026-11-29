@@ -302,3 +302,15 @@ def test_yolo_annotated_green_boxes_preview(monkeypatch):
     assert res["count"] == 2
     assert isinstance(res["annotated_image"], str)
     assert res["annotated_image"].startswith("data:image/jpeg;base64,")
+
+
+def test_yolo_never_upscales_small_photos():
+    """Upscaling a small photo to 1920 px made YOLO box the same person twice."""
+    import types
+    from app.vision import YOLOPersonDetector
+
+    det = YOLOPersonDetector()
+    shape = lambda h, w: types.SimpleNamespace(shape=(h, w, 3))
+    assert det._imgsz_for(shape(1080, 810)) == 1088      # phone photo: its own size
+    assert det._imgsz_for(shape(3000, 4000)) == 1920     # big hall photo: capped at 1920
+    assert det._imgsz_for(shape(100, 120)) == 320        # tiny image: minimum size

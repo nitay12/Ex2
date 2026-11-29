@@ -62,10 +62,10 @@ def _encode_annotated_preview(cv2, img, raw_boxes) -> str | None:
 
 
 class YOLOPersonDetector:
-    """Lazy-loads YOLOv8 Nano (yolov8n.pt) at high resolution (1920px) for full lecture halls
-    and counts generic COCO class 0 ('person') boxes without facial recognition."""
+    """Lazy-loads YOLOv8 Nano (yolov8n.pt) at up to 1920px (never above the photo's own size)
+    for full lecture halls and counts generic COCO class 0 ('person') boxes without facial recognition."""
 
-    def __init__(self, weights: str = "yolov8n.pt", conf: float = 0.18, imgsz: int = 1920):
+    def __init__(self, weights: str = "yolov8n.pt", conf: float = 0.25, imgsz: int = 1920):
         self.weights = weights
         self.conf = conf
         self.imgsz = imgsz
@@ -84,6 +84,23 @@ class YOLOPersonDetector:
                     raise DetectorError(f"failed to load YOLO model ({self.weights}): {exc}") from exc
         return self._model
 
+    def _imgsz_for(self, img) -> int:
+        """Inference size: up to ``self.imgsz`` for big hall photos, but never
+        larger than the photo itself. Upscaling a small photo to 1920 px makes
+        YOLO draw a second box over parts of the same person (a 4-person photo
+        counted 6). Rounded up to a multiple of 32, as YOLO needs."""
+        longest = max(img.shape[:2])
+        return max(320, min(self.imgsz, -(-longest // 32) * 32))
+
+    def warm_up(self) -> None:
+        """Load the model and run one tiny prediction so the lecturer's first
+        photo doesn't wait for PyTorch start-up (about a minute on CPU)."""
+        try:
+            import numpy as np
+            self._get_model().predict(np.zeros((64, 64, 3), dtype=np.uint8), classes=[0], verbose=False)
+        except Exception:
+            pass  # the real request reports the error
+
     def count_people(self, image_bytes: bytes) -> dict:
         try:
             import cv2
@@ -100,7 +117,7 @@ class YOLOPersonDetector:
         try:
             try:
                 results = model.predict(
-                    img, classes=[0], imgsz=self.imgsz, conf=self.conf, iou=0.45, verbose=False,
+                    img, classes=[0], imgsz=self._imgsz_for(img), conf=self.conf, iou=0.45, verbose=False,
                 )
             except TypeError:
                 results = model.predict(img, classes=[0], conf=self.conf, verbose=False)
